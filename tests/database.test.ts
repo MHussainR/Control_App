@@ -29,6 +29,7 @@ describe('CourseRepository', () => {
     const course = courses.create({ name: 'Robotics' });
     const result = courses.delete(course.id);
     expect(result.documents).toBe(0);
+    expect(result.tasks_unlinked).toBe(0);
     expect(courses.getById(course.id)).toBeNull();
   });
 
@@ -112,6 +113,18 @@ describe('DocumentRepository', () => {
 });
 
 describe('Foreign keys', () => {
+  it('unlinks tasks when course is deleted', () => {
+    const db = createTestDb();
+    const courses = new CourseRepository(db);
+    const tasks = new TaskRepository(db);
+    const courseId = courses.create({ name: 'Temp' }).id;
+    const task = tasks.create({ title: 'Assignment', course_id: courseId });
+
+    courses.delete(courseId);
+    const updated = tasks.getById(task.id);
+    expect(updated?.course_id).toBeNull();
+  });
+
   it('cascades document deletion when course is deleted', () => {
     const db = createTestDb();
     const courses = new CourseRepository(db);

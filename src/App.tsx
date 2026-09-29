@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { StartupRedirect } from './ui/components/StartupRedirect';
 import { Layout } from './ui/Layout';
 import { DashboardPage } from './ui/dashboard/DashboardPage';
 import { CoursesPage } from './ui/courses/CoursesPage';
@@ -14,16 +14,9 @@ import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 export default function App() {
   useKeyboardShortcuts();
 
-  useEffect(() => {
-    window.api.settings.get().then(s => {
-      if (s.last_nav_section && s.last_nav_section !== 'search') {
-        // Navigation state restored via Layout
-      }
-    });
-  }, []);
-
   return (
     <>
+      <StartupRedirect />
       <Routes>
         <Route path="/" element={<Layout />}>
           <Route index element={<DashboardPage />} />

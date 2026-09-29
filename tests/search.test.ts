@@ -71,4 +71,9 @@ describe('SearchService', () => {
     expect(search.query('')).toHaveLength(0);
     expect(search.query('   ')).toHaveLength(0);
   });
+
+  it('searches file extensions', () => {
+    const results = search.query('.pdf');
+    expect(results.some(r => r.type === 'document' && r.title.endsWith('.pdf'))).toBe(true);
+  });
 });

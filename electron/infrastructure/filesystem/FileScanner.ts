@@ -23,8 +23,9 @@ export class FileScanner {
     const files: ScannedFile[] = [];
     const allPaths: string[] = [];
 
-    // First pass: count files for progress
+    onProgress?.(0, 0, 'Scanning directory…');
     this.collectPaths(rootDir, allPaths);
+    onProgress?.(0, allPaths.length, allPaths.length > 0 ? 'Indexing files…' : 'No files found');
 
     let current = 0;
     for (const filePath of allPaths) {

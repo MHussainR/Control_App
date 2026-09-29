@@ -18,6 +18,7 @@ const api: IpcApi = {
     open: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN, id),
     openDirectory: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, courseId),
     locate: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LOCATE, id),
+    recentByCourse: (courseId, limit) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, courseId, limit),
   },
   tasks: {
     list: (filter) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_LIST, filter),
@@ -42,6 +43,11 @@ const api: IpcApi = {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_LIST),
     add: (id) => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_ADD, id),
     ignore: (id) => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_IGNORE, id),
+    onChanged: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on(IPC_CHANNELS.PENDING_FILES_CHANGED, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.PENDING_FILES_CHANGED, handler);
+    },
   },
   tags: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.TAGS_LIST),

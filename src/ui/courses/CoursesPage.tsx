@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CourseWithStats, IndexProgress } from '@shared/types';
 import { Modal } from '../components/Modal';
+import { IndexProgressBanner } from '../components/IndexProgressBanner';
 import { shortenPath } from '../../utils/format';
 
 export function CoursesPage() {
@@ -16,7 +17,7 @@ export function CoursesPage() {
 
   useEffect(() => {
     return window.api.index.onProgress(p => {
-      setIndexing(p.status === 'running' ? p : null);
+      setIndexing(p.status === 'completed' ? null : p);
       if (p.status === 'completed') load();
     });
   }, []);
@@ -29,16 +30,11 @@ export function CoursesPage() {
       </div>
 
       {indexing && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div>Indexing {indexing.course_name}…</div>
-          <div className="progress-bar">
-            <div className="progress-fill" style={{ width: `${indexing.total ? (indexing.current / indexing.total) * 100 : 0}%` }} />
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            {indexing.current} / {indexing.total} files
-            {indexing.current_file && ` — ${indexing.current_file}`}
-          </div>
-        </div>
+        <IndexProgressBanner
+          progress={indexing}
+          onCancel={() => window.api.index.cancel(indexing.course_id)}
+          onDismiss={() => setIndexing(null)}
+        />
       )}
 
       {courses.length === 0 ? (

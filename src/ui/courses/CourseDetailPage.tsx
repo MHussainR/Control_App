@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import type { CourseWithStats, DocumentWithCourse, TaskWithCourse, IndexProgress } from '@shared/types';
 import { CourseFormModal } from './CoursesPage';
+import { IndexProgressBanner } from '../components/IndexProgressBanner';
 import { formatDate, getFileIcon, shortenPath } from '../../utils/format';
 
 export function CourseDetailPage() {
@@ -17,11 +18,11 @@ export function CourseDetailPage() {
     if (!id) return;
     const [c, docs, allTasks] = await Promise.all([
       window.api.courses.get(id),
-      window.api.documents.list({ course_id: id }),
+      window.api.documents.recentByCourse(id, 10),
       window.api.tasks.list(),
     ]);
     setCourse(c);
-    setDocuments(docs.slice(0, 10));
+    setDocuments(docs);
     setTasks(allTasks.filter(t => t.course_id === id && t.status !== 'completed').slice(0, 5));
   };
 
@@ -30,7 +31,7 @@ export function CourseDetailPage() {
   useEffect(() => {
     return window.api.index.onProgress(p => {
       if (p.course_id === id) {
-        setIndexing(p.status === 'running' ? p : null);
+        setIndexing(p.status === 'completed' ? null : p);
         if (p.status === 'completed') load();
       }
     });
@@ -39,7 +40,12 @@ export function CourseDetailPage() {
   if (!course) return <div className="page"><p>Loading…</p></div>;
 
   const handleDelete = async () => {
-    if (!confirm(`Delete "${course.name}"? This will also remove ${course.document_count} document records and ${course.task_count} tasks from the database. Files on disk will not be deleted.`)) return;
+    if (!confirm(
+      `Delete "${course.name}"?\n\n` +
+      `• ${course.document_count} document records will be removed\n` +
+      `• ${course.task_count} task(s) will be unlinked from this course (not deleted)\n\n` +
+      `Files on disk will not be deleted.`,
+    )) return;
     await window.api.courses.delete(course.id);
     navigate('/courses');
   };
@@ -72,13 +78,11 @@ export function CourseDetailPage() {
       )}
 
       {indexing && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div>Indexing…</div>
-          <div className="progress-bar">
-            <div className="progress-fill" style={{ width: `${indexing.total ? (indexing.current / indexing.total) * 100 : 0}%` }} />
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{indexing.current} / {indexing.total}</div>
-        </div>
+        <IndexProgressBanner
+          progress={indexing}
+          onCancel={() => window.api.index.cancel(indexing.course_id)}
+          onDismiss={() => setIndexing(null)}
+        />
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 24 }}>

@@ -14,10 +14,10 @@ export class SearchService {
       SELECT d.id, d.filename, d.path, c.name as course_name, c.id as course_id
       FROM documents d
       JOIN courses c ON c.id = d.course_id
-      WHERE d.filename LIKE ? OR d.path LIKE ?
+      WHERE d.filename LIKE ? OR d.path LIKE ? OR d.extension LIKE ?
       ORDER BY d.last_opened_at DESC NULLS LAST
       LIMIT ?
-    `).all(pattern, pattern, limit) as Record<string, string>[];
+    `).all(pattern, pattern, pattern, limit) as Record<string, string>[];
 
     for (const doc of documents) {
       results.push({

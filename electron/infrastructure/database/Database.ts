@@ -24,16 +24,37 @@ export class AppDatabase {
   }
 
   private runMigrations(): void {
-    const migrationPath = path.join(__dirname, 'migrations', '001_initial.sql');
-    const sql = fs.readFileSync(migrationPath, 'utf-8');
+    const migrationsDir = path.join(__dirname, 'migrations');
+    const tableExists = this.db.prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'`,
+    ).get();
 
-    const currentVersion = this.db
-      .prepare('SELECT MAX(version) as v FROM schema_migrations')
-      .get() as { v: number | null };
+    let currentVersion = 0;
+    if (tableExists) {
+      const row = this.db.prepare('SELECT MAX(version) as v FROM schema_migrations').get() as { v: number | null };
+      currentVersion = row?.v ?? 0;
+    }
 
-    if (currentVersion?.v === null || currentVersion?.v === undefined) {
+    const files = fs.readdirSync(migrationsDir)
+      .filter(f => f.endsWith('.sql'))
+      .sort();
+
+    for (const file of files) {
+      const version = parseInt(file.split('_')[0], 10);
+      if (Number.isNaN(version) || version <= currentVersion) continue;
+
+      const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf-8');
       this.db.exec(sql);
-      this.db.prepare('INSERT INTO schema_migrations (version) VALUES (?)').run(1);
+
+      const hasMigrationsTable = this.db.prepare(
+        `SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'`,
+      ).get();
+
+      if (hasMigrationsTable) {
+        this.db.prepare('INSERT OR IGNORE INTO schema_migrations (version) VALUES (?)').run(version);
+      }
+
+      currentVersion = version;
     }
   }
 

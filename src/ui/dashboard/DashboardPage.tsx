@@ -12,8 +12,11 @@ export function DashboardPage() {
   useEffect(() => { load(); }, []);
 
   useEffect(() => {
-    const unsub = window.api.index.onProgress(() => load());
-    return unsub;
+    const unsubIndex = window.api.index.onProgress(p => {
+      if (p.status === 'completed') load();
+    });
+    const unsubPending = window.api.pending.onChanged(() => load());
+    return () => { unsubIndex(); unsubPending(); };
   }, []);
 
   if (!data) return <div className="page"><p>Loading…</p></div>;

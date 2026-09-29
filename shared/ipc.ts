@@ -35,6 +35,7 @@ export const IPC_CHANNELS = {
   DOCUMENTS_OPEN: 'documents:open',
   DOCUMENTS_OPEN_DIRECTORY: 'documents:openDirectory',
   DOCUMENTS_LOCATE: 'documents:locate',
+  DOCUMENTS_RECENT_BY_COURSE: 'documents:recentByCourse',
 
   // Tasks
   TASKS_LIST: 'tasks:list',
@@ -63,6 +64,7 @@ export const IPC_CHANNELS = {
   PENDING_FILES_LIST: 'pending:list',
   PENDING_FILES_ADD: 'pending:add',
   PENDING_FILES_IGNORE: 'pending:ignore',
+  PENDING_FILES_CHANGED: 'pending:changed',
 
   // Tags
   TAGS_LIST: 'tags:list',
@@ -78,7 +80,7 @@ export interface IpcApi {
     get: (id: string) => Promise<CourseWithStats | null>;
     create: (input: CreateCourseInput) => Promise<Course>;
     update: (id: string, input: UpdateCourseInput) => Promise<Course>;
-    delete: (id: string) => Promise<void>;
+    delete: (id: string) => Promise<{ documents: number; tasks_unlinked: number }>;
     rescan: (id: string) => Promise<void>;
     selectDirectory: () => Promise<string | null>;
   };
@@ -87,7 +89,8 @@ export interface IpcApi {
     get: (id: string) => Promise<DocumentWithCourse | null>;
     open: (id: string) => Promise<void>;
     openDirectory: (courseId: string) => Promise<void>;
-    locate: (id: string, newPath: string) => Promise<Document>;
+    locate: (id: string) => Promise<Document>;
+    recentByCourse: (courseId: string, limit?: number) => Promise<DocumentWithCourse[]>;
   };
   tasks: {
     list: (filter?: string) => Promise<TaskWithCourse[]>;
@@ -112,6 +115,7 @@ export interface IpcApi {
     list: () => Promise<PendingFile[]>;
     add: (id: string) => Promise<void>;
     ignore: (id: string) => Promise<void>;
+    onChanged: (callback: () => void) => () => void;
   };
   tags: {
     list: () => Promise<Tag[]>;

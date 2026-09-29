@@ -15,6 +15,8 @@ import { DashboardService } from './application/dashboard/DashboardService.js';
 import { BackupService } from './application/backup/BackupService.js';
 import { FileWatcherService } from './infrastructure/watcher/FileWatcherService.js';
 import { initLogger, logger } from './infrastructure/logging/logger.js';
+import { expandPath } from './infrastructure/filesystem/pathUtils.js';
+import fs from 'fs';
 import { IPC_CHANNELS } from '../shared/ipc.js';
 import type { AppSettings, CreateCourseInput, CreateTaskInput, DocumentFilters, UpdateCourseInput, UpdateTaskInput } from '../shared/types.js';
 
@@ -113,18 +115,26 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.COURSES_LIST, () => courses.list());
   ipcMain.handle(IPC_CHANNELS.COURSES_GET, (_, id: string) => courses.getById(id));
   ipcMain.handle(IPC_CHANNELS.COURSES_CREATE, async (_, input: CreateCourseInput) => {
-    const course = courses.create(input);
-    if (input.root_directory) {
-      await indexing.indexCourse(course.id);
-      fileWatcher.refresh();
+    const resolved = {
+      ...input,
+      root_directory: input.root_directory ? expandPath(input.root_directory) : undefined,
+    };
+    const course = courses.create(resolved);
+    if (resolved.root_directory) {
+      void indexing.indexCourse(course.id).then(() => fileWatcher.refresh());
     }
     return course;
   });
   ipcMain.handle(IPC_CHANNELS.COURSES_UPDATE, async (_, id: string, input: UpdateCourseInput) => {
-    const course = courses.update(id, input);
-    if (input.root_directory) {
-      await indexing.indexCourse(id);
-      fileWatcher.refresh();
+    const resolved = {
+      ...input,
+      root_directory: input.root_directory !== undefined
+        ? (input.root_directory ? expandPath(input.root_directory) : null)
+        : undefined,
+    };
+    const course = courses.update(id, resolved);
+    if (resolved.root_directory) {
+      void indexing.indexCourse(id).then(() => fileWatcher.refresh());
     }
     return course;
   });
@@ -164,8 +174,16 @@ function registerIpcHandlers(): void {
     });
     if (result.canceled || !result.filePaths[0]) throw new Error('Cancelled');
 
-    return documents.updatePath(id, result.filePaths[0], path.basename(result.filePaths[0]));
+    const newPath = result.filePaths[0];
+    const stat = fs.statSync(newPath);
+    return documents.updatePath(id, newPath, path.basename(newPath), {
+      file_size: stat.size,
+      modified_at: stat.mtime.toISOString(),
+    });
   });
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, (_, courseId: string, limit = 5) =>
+    documents.getRecentByCourse(courseId, limit),
+  );
 
   ipcMain.handle(IPC_CHANNELS.TASKS_LIST, (_, filter?: string) => tasks.list(filter));
   ipcMain.handle(IPC_CHANNELS.TASKS_CREATE, (_, input: CreateTaskInput) => tasks.create(input));

@@ -1,5 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { CourseWithStats } from '@shared/types';
 
 interface Command {
   id: string;
@@ -11,10 +12,11 @@ export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  const [courses, setCourses] = useState<CourseWithStats[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
-  const commands: Command[] = [
+  const baseCommands: Command[] = useMemo(() => [
     { id: 'add-course', label: 'Add Course', action: () => navigate('/courses') },
     { id: 'open-courses', label: 'Open Courses', action: () => navigate('/courses') },
     { id: 'open-documents', label: 'Open Documents', action: () => navigate('/documents') },
@@ -22,10 +24,27 @@ export function CommandPalette() {
     { id: 'open-settings', label: 'Open Settings', action: () => navigate('/settings') },
     { id: 'open-dashboard', label: 'Open Dashboard', action: () => navigate('/') },
     { id: 'search', label: 'Search', action: () => window.dispatchEvent(new CustomEvent('open-search')) },
-  ];
+  ], [navigate]);
+
+  const rescanCommands: Command[] = useMemo(() =>
+    courses
+      .filter(c => c.root_directory)
+      .map(c => ({
+        id: `rescan-${c.id}`,
+        label: `Rescan Course: ${c.name}`,
+        action: () => { void window.api.courses.rescan(c.id); },
+      })),
+  [courses]);
+
+  const commands = useMemo(() => [...baseCommands, ...rescanCommands], [baseCommands, rescanCommands]);
 
   useEffect(() => {
-    const handler = () => { setOpen(true); setQuery(''); setSelected(0); };
+    const handler = () => {
+      setOpen(true);
+      setQuery('');
+      setSelected(0);
+      window.api.courses.list().then(setCourses);
+    };
     window.addEventListener('open-command-palette', handler);
     return () => window.removeEventListener('open-command-palette', handler);
   }, []);

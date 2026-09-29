@@ -37,9 +37,16 @@ export function SearchPalette() {
       navigate('/tasks');
     } else if (result.type === 'document') {
       try {
-        await window.api.documents.open(result.id);
+        const doc = await window.api.documents.get(result.id);
+        if (doc?.is_missing) {
+          await window.api.documents.locate(result.id);
+        } else {
+          await window.api.documents.open(result.id);
+        }
       } catch (e) {
-        alert(e instanceof Error ? e.message : 'Failed to open');
+        if (e instanceof Error && e.message !== 'Cancelled') {
+          alert(e.message);
+        }
       }
     }
   }, [navigate]);

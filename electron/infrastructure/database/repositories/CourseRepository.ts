@@ -75,11 +75,11 @@ export class CourseRepository {
     return this.getById(id)!;
   }
 
-  delete(id: string): { documents: number; tasks: number } {
+  delete(id: string): { documents: number; tasks_unlinked: number } {
     const docCount = (this.db.prepare('SELECT COUNT(*) as c FROM documents WHERE course_id = ?').get(id) as { c: number }).c;
     const taskCount = (this.db.prepare('SELECT COUNT(*) as c FROM tasks WHERE course_id = ?').get(id) as { c: number }).c;
     this.db.prepare('DELETE FROM courses WHERE id = ?').run(id);
-    return { documents: docCount, tasks: taskCount };
+    return { documents: docCount, tasks_unlinked: taskCount };
   }
 
   private mapWithStats(row: DbRow): CourseWithStats {

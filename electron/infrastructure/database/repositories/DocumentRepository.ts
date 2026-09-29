@@ -103,11 +103,27 @@ export class DocumentRepository {
     this.db.prepare('UPDATE documents SET is_missing = 1 WHERE id = ?').run(id);
   }
 
-  updatePath(id: string, newPath: string, filename: string): Document {
+  updatePath(
+    id: string,
+    newPath: string,
+    filename: string,
+    meta?: { file_size?: number; modified_at?: string | null },
+  ): Document {
+    const now = new Date().toISOString();
     this.db.prepare(`
-      UPDATE documents SET path = ?, filename = ?, is_missing = 0, last_indexed_at = ?
+      UPDATE documents SET
+        path = ?, filename = ?, is_missing = 0, last_indexed_at = ?,
+        file_size = COALESCE(?, file_size),
+        modified_at = COALESCE(?, modified_at)
       WHERE id = ?
-    `).run(newPath, filename, new Date().toISOString(), id);
+    `).run(
+      newPath,
+      filename,
+      now,
+      meta?.file_size ?? null,
+      meta?.modified_at ?? null,
+      id,
+    );
     return this.getById(id)!;
   }
 
