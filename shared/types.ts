@@ -124,7 +124,7 @@ export interface UpdateCourseInput {
   description?: string;
   color?: string;
   icon?: string;
-  root_directory?: string;
+  root_directory?: string | null;
   archived?: boolean;
 }
 
