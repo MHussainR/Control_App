@@ -1,0 +1,87 @@
+# Master's OS
+
+A Linux desktop academic workspace for Control Systems Engineering master's students.
+
+Master's OS is a local-first application that organizes your courses, indexes existing filesystem directories, tracks tasks, and provides fast search — without copying or reorganizing your files.
+
+**Phase 1** delivers the foundation: course management, filesystem indexing, document browser, tasks, dashboard, global search, and settings.
+
+## Features (Phase 1)
+
+- Linux desktop application (Electron)
+- Course management with existing-directory registration
+- Recursive filesystem indexing (PDF, Markdown, Python, MATLAB, LaTeX, and more)
+- File watcher for new/changed/deleted files
+- Document browser with filters
+- Task management with priorities and due dates
+- Dashboard with courses, upcoming tasks, and recent documents
+- Global search (`Ctrl+K`) and command palette (`Ctrl+Shift+P`)
+- Dark / light / system themes
+- SQLite database with backup and JSON export
+- Offline-only — no telemetry, no cloud
+
+## Requirements
+
+- Linux (primary target)
+- Node.js 20+
+- npm
+
+## Install
+
+```bash
+git clone <repo-url>
+cd control_app
+npm install
+```
+
+## Run (Development)
+
+```bash
+npm run electron:dev
+```
+
+This starts the Vite dev server and Electron window.
+
+## Build
+
+```bash
+npm run build
+npm run electron:build
+```
+
+## Test
+
+```bash
+npm test
+```
+
+## Project Structure
+
+```
+electron/          Main process (database, filesystem, IPC)
+src/               Renderer (React UI)
+shared/            Shared types and IPC contracts
+tests/             Unit tests
+```
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Layered architecture and extension points
+- [DATABASE.md](DATABASE.md) — SQLite schema
+- [DEVELOPMENT.md](DEVELOPMENT.md) — Development workflow
+
+## Technology Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Desktop shell | Electron 33 |
+| UI | React 18 + TypeScript |
+| Build | Vite |
+| Database | SQLite (better-sqlite3) |
+| File watching | chokidar |
+
+Electron was chosen for strong Linux filesystem APIs, mature SQLite integration, and a path toward Phase 2 PDF rendering (via PDF.js or native modules).
+
+## License
+
+Private / academic use.

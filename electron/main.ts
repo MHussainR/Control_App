@@ -1,0 +1,238 @@
+import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { AppDatabase } from './infrastructure/database/Database.js';
+import { CourseRepository } from './infrastructure/database/repositories/CourseRepository.js';
+import { DocumentRepository } from './infrastructure/database/repositories/DocumentRepository.js';
+import { TaskRepository } from './infrastructure/database/repositories/TaskRepository.js';
+import { SettingsRepository } from './infrastructure/database/repositories/SettingsRepository.js';
+import { PendingFileRepository } from './infrastructure/database/repositories/PendingFileRepository.js';
+import { TagRepository } from './infrastructure/database/repositories/TagRepository.js';
+import { IndexingService } from './application/indexing/IndexingService.js';
+import { SearchService } from './application/search/SearchService.js';
+import { DocumentOpener } from './application/documents/DocumentOpener.js';
+import { DashboardService } from './application/dashboard/DashboardService.js';
+import { BackupService } from './application/backup/BackupService.js';
+import { FileWatcherService } from './infrastructure/watcher/FileWatcherService.js';
+import { initLogger, logger } from './infrastructure/logging/logger.js';
+import { IPC_CHANNELS } from '../shared/ipc.js';
+import type { AppSettings, CreateCourseInput, CreateTaskInput, DocumentFilters, UpdateCourseInput, UpdateTaskInput } from '../shared/types.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+let mainWindow: BrowserWindow | null = null;
+let db: AppDatabase;
+let courses: CourseRepository;
+let documents: DocumentRepository;
+let tasks: TaskRepository;
+let settings: SettingsRepository;
+let pending: PendingFileRepository;
+let tags: TagRepository;
+let indexing: IndexingService;
+let search: SearchService;
+let documentOpener: DocumentOpener;
+let dashboard: DashboardService;
+let backup: BackupService;
+let fileWatcher: FileWatcherService;
+
+const isDev = !app.isPackaged;
+
+function getMainWindow(): BrowserWindow | null {
+  return mainWindow;
+}
+
+function initServices(): void {
+  const userDataPath = app.getPath('userData');
+  const dbPath = path.join(userDataPath, 'masters-os.sqlite');
+  const logDir = path.join(userDataPath, 'logs');
+  const backupDir = path.join(userDataPath, 'backups');
+
+  initLogger(logDir);
+  logger.info('Starting Master\'s OS', { version: app.getVersion() });
+
+  db = new AppDatabase(dbPath);
+  courses = new CourseRepository(db.connection);
+  documents = new DocumentRepository(db.connection);
+  tasks = new TaskRepository(db.connection);
+  settings = new SettingsRepository(db.connection);
+  pending = new PendingFileRepository(db.connection);
+  tags = new TagRepository(db.connection);
+
+  indexing = new IndexingService(courses, documents, getMainWindow);
+  search = new SearchService(db.connection);
+  documentOpener = new DocumentOpener(documents);
+  dashboard = new DashboardService(courses, documents, tasks, pending);
+  backup = new BackupService(db, backupDir, courses, documents, tasks, tags);
+  fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
+}
+
+function createWindow(): void {
+  const appSettings = settings.get();
+
+  mainWindow = new BrowserWindow({
+    width: appSettings.window_width,
+    height: appSettings.window_height,
+    x: appSettings.window_x ?? undefined,
+    y: appSettings.window_y ?? undefined,
+    minWidth: 900,
+    minHeight: 600,
+    title: "Master's OS",
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173');
+    mainWindow.webContents.openDevTools({ mode: 'detach' });
+  } else {
+    mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  }
+
+  mainWindow.on('close', () => {
+    if (mainWindow) {
+      const bounds = mainWindow.getBounds();
+      settings.update({
+        window_width: bounds.width,
+        window_height: bounds.height,
+        window_x: bounds.x,
+        window_y: bounds.y,
+      });
+    }
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function registerIpcHandlers(): void {
+  ipcMain.handle(IPC_CHANNELS.COURSES_LIST, () => courses.list());
+  ipcMain.handle(IPC_CHANNELS.COURSES_GET, (_, id: string) => courses.getById(id));
+  ipcMain.handle(IPC_CHANNELS.COURSES_CREATE, async (_, input: CreateCourseInput) => {
+    const course = courses.create(input);
+    if (input.root_directory) {
+      await indexing.indexCourse(course.id);
+      fileWatcher.refresh();
+    }
+    return course;
+  });
+  ipcMain.handle(IPC_CHANNELS.COURSES_UPDATE, async (_, id: string, input: UpdateCourseInput) => {
+    const course = courses.update(id, input);
+    if (input.root_directory) {
+      await indexing.indexCourse(id);
+      fileWatcher.refresh();
+    }
+    return course;
+  });
+  ipcMain.handle(IPC_CHANNELS.COURSES_DELETE, (_, id: string) => {
+    const result = courses.delete(id);
+    fileWatcher.refresh();
+    return result;
+  });
+  ipcMain.handle(IPC_CHANNELS.COURSES_RESCAN, async (_, id: string) => {
+    await indexing.indexCourse(id);
+  });
+  ipcMain.handle(IPC_CHANNELS.COURSES_SELECT_DIRECTORY, async () => {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openDirectory'],
+      title: 'Select Course Directory',
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LIST, (_, filters?: DocumentFilters) => documents.list(filters));
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_GET, (_, id: string) => documents.getById(id));
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN, async (_, id: string) => {
+    await documentOpener.open(id);
+  });
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, async (_, courseId: string) => {
+    const course = courses.getById(courseId);
+    if (!course?.root_directory) throw new Error('No directory registered');
+    await documentOpener.openDirectory(course.root_directory);
+  });
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LOCATE, async (_, id: string) => {
+    const doc = documents.getById(id);
+    if (!doc) throw new Error('Document not found');
+
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openFile'],
+      title: `Locate: ${doc.filename}`,
+    });
+    if (result.canceled || !result.filePaths[0]) throw new Error('Cancelled');
+
+    return documents.updatePath(id, result.filePaths[0], path.basename(result.filePaths[0]));
+  });
+
+  ipcMain.handle(IPC_CHANNELS.TASKS_LIST, (_, filter?: string) => tasks.list(filter));
+  ipcMain.handle(IPC_CHANNELS.TASKS_CREATE, (_, input: CreateTaskInput) => tasks.create(input));
+  ipcMain.handle(IPC_CHANNELS.TASKS_UPDATE, (_, id: string, input: UpdateTaskInput) => tasks.update(id, input));
+  ipcMain.handle(IPC_CHANNELS.TASKS_DELETE, (_, id: string) => tasks.delete(id));
+  ipcMain.handle(IPC_CHANNELS.TASKS_COMPLETE, (_, id: string) => tasks.update(id, { status: 'completed' }));
+
+  ipcMain.handle(IPC_CHANNELS.SEARCH_QUERY, (_, q: string) => search.query(q));
+
+  ipcMain.handle(IPC_CHANNELS.DASHBOARD_GET, () => dashboard.get());
+
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, () => settings.get());
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, (_, partial: Partial<AppSettings>) => settings.update(partial));
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_BACKUP, () => backup.backup());
+  ipcMain.handle(IPC_CHANNELS.SETTINGS_EXPORT, () => backup.export());
+
+  ipcMain.handle(IPC_CHANNELS.INDEX_CANCEL, (_, courseId: string) => indexing.cancel(courseId));
+
+  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_LIST, () => pending.list());
+  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_ADD, async (_, id: string) => {
+    const pf = pending.list().find(p => p.id === id);
+    if (!pf) return;
+
+    try {
+      const stat = await import('fs').then(fs => fs.promises.stat(pf.path));
+      documents.upsert({
+        course_id: pf.course_id,
+        path: pf.path,
+        filename: pf.filename,
+        extension: path.extname(pf.path).toLowerCase() || null,
+        file_size: stat.size,
+        modified_at: stat.mtime.toISOString(),
+        mime_type: null,
+      });
+      pending.remove(id);
+    } catch (err) {
+      throw new Error(`Unable to index file: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  });
+  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_IGNORE, (_, id: string) => pending.remove(id));
+
+  ipcMain.handle(IPC_CHANNELS.TAGS_LIST, () => tags.list());
+  ipcMain.handle(IPC_CHANNELS.TAGS_CREATE, (_, name: string, color?: string) => tags.create(name, color));
+
+  ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
+}
+
+app.whenReady().then(() => {
+  initServices();
+  registerIpcHandlers();
+  createWindow();
+  fileWatcher.start();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  fileWatcher.stop();
+  db.close();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('web-contents-created', (_, contents) => {
+  contents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+});

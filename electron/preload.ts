@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import { IPC_CHANNELS } from '../shared/ipc.js';
+import type { IpcApi } from '../shared/ipc.js';
+
+const api: IpcApi = {
+  courses: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.COURSES_LIST),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_GET, id),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_CREATE, input),
+    update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_UPDATE, id, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_DELETE, id),
+    rescan: (id) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_RESCAN, id),
+    selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.COURSES_SELECT_DIRECTORY),
+  },
+  documents: {
+    list: (filters) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST, filters),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_GET, id),
+    open: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN, id),
+    openDirectory: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, courseId),
+    locate: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LOCATE, id),
+  },
+  tasks: {
+    list: (filter) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_LIST, filter),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_CREATE, input),
+    update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_UPDATE, id, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_DELETE, id),
+    complete: (id) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_COMPLETE, id),
+  },
+  search: {
+    query: (q) => ipcRenderer.invoke(IPC_CHANNELS.SEARCH_QUERY, q),
+  },
+  dashboard: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.DASHBOARD_GET),
+  },
+  settings: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_GET),
+    update: (partial) => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_UPDATE, partial),
+    backup: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_BACKUP),
+    export: () => ipcRenderer.invoke(IPC_CHANNELS.SETTINGS_EXPORT),
+  },
+  pending: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_LIST),
+    add: (id) => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_ADD, id),
+    ignore: (id) => ipcRenderer.invoke(IPC_CHANNELS.PENDING_FILES_IGNORE, id),
+  },
+  tags: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.TAGS_LIST),
+    create: (name, color) => ipcRenderer.invoke(IPC_CHANNELS.TAGS_CREATE, name, color),
+  },
+  index: {
+    cancel: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.INDEX_CANCEL, courseId),
+    onProgress: (callback) => {
+      const handler = (_: unknown, progress: unknown) => callback(progress as import('../shared/types.js').IndexProgress);
+      ipcRenderer.on(IPC_CHANNELS.INDEX_PROGRESS, handler);
+      return () => ipcRenderer.removeListener(IPC_CHANNELS.INDEX_PROGRESS, handler);
+    },
+  },
+  app: {
+    getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_VERSION),
+  },
+};
+
+contextBridge.exposeInMainWorld('api', api);

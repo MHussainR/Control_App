@@ -1,0 +1,80 @@
+import { useEffect, useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+interface Command {
+  id: string;
+  label: string;
+  action: () => void;
+}
+
+export function CommandPalette() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const navigate = useNavigate();
+
+  const commands: Command[] = [
+    { id: 'add-course', label: 'Add Course', action: () => navigate('/courses') },
+    { id: 'open-courses', label: 'Open Courses', action: () => navigate('/courses') },
+    { id: 'open-documents', label: 'Open Documents', action: () => navigate('/documents') },
+    { id: 'new-task', label: 'New Task', action: () => navigate('/tasks') },
+    { id: 'open-settings', label: 'Open Settings', action: () => navigate('/settings') },
+    { id: 'open-dashboard', label: 'Open Dashboard', action: () => navigate('/') },
+    { id: 'search', label: 'Search', action: () => window.dispatchEvent(new CustomEvent('open-search')) },
+  ];
+
+  useEffect(() => {
+    const handler = () => { setOpen(true); setQuery(''); setSelected(0); };
+    window.addEventListener('open-command-palette', handler);
+    return () => window.removeEventListener('open-command-palette', handler);
+  }, []);
+
+  useEffect(() => {
+    if (open) setTimeout(() => inputRef.current?.focus(), 50);
+  }, [open]);
+
+  const filtered = commands.filter(c => c.label.toLowerCase().includes(query.toLowerCase()));
+
+  const activate = (cmd: Command) => {
+    setOpen(false);
+    cmd.action();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { setOpen(false); return; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); setSelected(s => Math.min(s + 1, filtered.length - 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setSelected(s => Math.max(s - 1, 0)); }
+    if (e.key === 'Enter' && filtered[selected]) { activate(filtered[selected]); }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div className="palette-overlay" onClick={() => setOpen(false)}>
+      <div className="palette" onClick={e => e.stopPropagation()}>
+        <input
+          ref={inputRef}
+          className="palette-input"
+          placeholder="Type a command…"
+          value={query}
+          onChange={e => { setQuery(e.target.value); setSelected(0); }}
+          onKeyDown={handleKeyDown}
+        />
+        <div className="palette-results">
+          {filtered.map((cmd, i) => (
+            <div
+              key={cmd.id}
+              className={`palette-item ${i === selected ? 'selected' : ''}`}
+              onClick={() => activate(cmd)}
+              onMouseEnter={() => setSelected(i)}
+            >
+              <span>⌘</span>
+              <div className="palette-item-title">{cmd.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
