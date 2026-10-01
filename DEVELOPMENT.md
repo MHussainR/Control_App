@@ -17,8 +17,11 @@ npm install
 ## Development Workflow
 
 ```bash
-# Start dev server + Electron
+# Start dev server + Electron (rebuilds native modules for Electron first)
 npm run electron:dev
+
+# If you ran tests and get a better-sqlite3 version error, run:
+npm run rebuild:electron
 
 # Run tests
 npm test

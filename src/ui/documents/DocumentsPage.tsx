@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { CourseWithStats, DocumentWithCourse } from '@shared/types';
-import { formatDate, formatFileSize, getFileIcon, shortenPath } from '../../utils/format';
+import { useNavigate } from 'react-router-dom';
+import { formatDate, formatFileSize, getFileIcon } from '../../utils/format';
+import { openDocument } from '../../utils/openDocument';
 
 const EXTENSIONS = ['.pdf', '.md', '.txt', '.py', '.m', '.ipynb', '.tex', '.csv', '.png', '.jpg'];
 
 export function DocumentsPage() {
+  const navigate = useNavigate();
   const [documents, setDocuments] = useState<DocumentWithCourse[]>([]);
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
   const [courseFilter, setCourseFilter] = useState('');
@@ -34,7 +37,7 @@ export function DocumentsPage() {
       return;
     }
     try {
-      await window.api.documents.open(d.id);
+      await openDocument(d.id, navigate);
       load();
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Failed to open');

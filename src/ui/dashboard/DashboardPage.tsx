@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { DashboardData } from '@shared/types';
 import { formatDate, getFileIcon, priorityColor } from '../../utils/format';
+import { openDocument } from '../../utils/openDocument';
 
 export function DashboardPage() {
   const navigate = useNavigate();
@@ -102,7 +103,7 @@ export function DashboardPage() {
           <h2 className="section-title">Recently Opened</h2>
           {data.recent_documents.map(d => (
             <div key={d.id} className="list-item" onClick={async () => {
-              try { await window.api.documents.open(d.id); load(); }
+              try { await openDocument(d.id, navigate); load(); }
               catch (e) { alert(e instanceof Error ? e.message : 'Failed to open'); }
             }}>
               <span>{getFileIcon(d.extension)}</span>

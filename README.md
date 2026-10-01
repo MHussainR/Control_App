@@ -6,13 +6,20 @@ Master's OS is a local-first application that organizes your courses, indexes ex
 
 **Phase 1** delivers the foundation: course management, filesystem indexing, document browser, tasks, dashboard, global search, and settings.
 
-## Features (Phase 1)
+**Phase 2** adds the internal PDF reader with tablet/stylus annotations, bookmarks, page notes, reading position persistence, and annotated PDF export.
+
+## Features
 
 - Linux desktop application (Electron)
 - Course management with existing-directory registration
 - Recursive filesystem indexing (PDF, Markdown, Python, MATLAB, LaTeX, and more)
 - File watcher for new/changed/deleted files
 - Document browser with filters
+- **Internal PDF reader** with pen, highlighter, shapes, text, eraser, undo/redo
+- **Tablet/stylus support** via Pointer Events (pressure when available)
+- PDF bookmarks, page notes, split-view notes panel
+- Reading position persistence (page + zoom)
+- Annotated PDF export (original file never modified)
 - Task management with priorities and due dates
 - Dashboard with courses, upcoming tasks, and recent documents
 - Global search (`Ctrl+K`) and command palette (`Ctrl+Shift+P`)

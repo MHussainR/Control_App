@@ -1,16 +1,17 @@
 import { shell } from 'electron';
 import fs from 'fs';
+import path from 'path';
 import type { DocumentRepository } from '../../infrastructure/database/repositories/DocumentRepository.js';
+import type { OpenDocumentResult } from '../../../shared/types.js';
 import { logger } from '../../infrastructure/logging/logger.js';
 
 /**
- * Opens documents with the system default application.
- * Phase 2 will replace PDF handling with an internal DocumentViewer.
+ * Opens documents. PDFs open in the internal DocumentViewer; others use the system default app.
  */
 export class DocumentOpener {
   constructor(private documents: DocumentRepository) {}
 
-  async open(documentId: string): Promise<void> {
+  async open(documentId: string): Promise<OpenDocumentResult> {
     const doc = this.documents.getById(documentId);
     if (!doc) {
       throw new Error('Document not found');
@@ -25,6 +26,12 @@ export class DocumentOpener {
       throw new Error(`File unavailable: ${doc.path}`);
     }
 
+    const ext = (doc.extension ?? path.extname(doc.path)).toLowerCase();
+    if (ext === '.pdf') {
+      this.documents.recordOpened(documentId);
+      return { mode: 'internal', documentId };
+    }
+
     const result = await shell.openPath(doc.path);
     if (result) {
       logger.error('Failed to open document', { path: doc.path, error: result });
@@ -32,6 +39,16 @@ export class DocumentOpener {
     }
 
     this.documents.recordOpened(documentId);
+    return { mode: 'external', documentId };
+  }
+
+  async openExternal(documentId: string): Promise<void> {
+    const doc = this.documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+      throw new Error('File unavailable');
+    }
+    const result = await shell.openPath(doc.path);
+    if (result) throw new Error(`Unable to open file: ${result}`);
   }
 
   async openDirectory(dirPath: string): Promise<void> {

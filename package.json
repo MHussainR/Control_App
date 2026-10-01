@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.node.json && vite build && npm run build:electron",
     "preview": "vite preview",
     "build:electron": "tsc -p electron/tsconfig.json && mkdir -p dist-electron/electron/infrastructure/database && cp -r electron/infrastructure/database/migrations dist-electron/electron/infrastructure/database/",
-    "electron:dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "electron:dev": "npm run rebuild:electron && npm run build:electron && concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "electron:build": "npm run build && electron-builder",
     "postinstall": "electron-builder install-app-deps",
     "rebuild:node": "npm rebuild better-sqlite3",
@@ -35,6 +35,8 @@
   "dependencies": {
     "better-sqlite3": "^11.7.0",
     "chokidar": "^4.0.3",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
     "uuid": "^11.0.3"
   },
   "devDependencies": {

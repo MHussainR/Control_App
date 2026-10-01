@@ -4,6 +4,7 @@ import type { CourseWithStats, DocumentWithCourse, TaskWithCourse, IndexProgress
 import { CourseFormModal } from './CoursesPage';
 import { IndexProgressBanner } from '../components/IndexProgressBanner';
 import { formatDate, getFileIcon, shortenPath } from '../../utils/format';
+import { openDocument } from '../../utils/openDocument';
 
 export function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -107,7 +108,7 @@ export function CourseDetailPage() {
                 try { await window.api.documents.locate(d.id); load(); }
                 catch { /* cancelled */ }
               } else {
-                try { await window.api.documents.open(d.id); load(); }
+                try { await openDocument(d.id, navigate); load(); }
                 catch (e) { alert(e instanceof Error ? e.message : 'Failed'); }
               }
             }}>

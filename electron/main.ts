@@ -8,6 +8,11 @@ import { TaskRepository } from './infrastructure/database/repositories/TaskRepos
 import { SettingsRepository } from './infrastructure/database/repositories/SettingsRepository.js';
 import { PendingFileRepository } from './infrastructure/database/repositories/PendingFileRepository.js';
 import { TagRepository } from './infrastructure/database/repositories/TagRepository.js';
+import { ReadingStateRepository } from './infrastructure/database/repositories/ReadingStateRepository.js';
+import { AnnotationRepository } from './infrastructure/database/repositories/AnnotationRepository.js';
+import { BookmarkRepository } from './infrastructure/database/repositories/BookmarkRepository.js';
+import { PageNoteRepository } from './infrastructure/database/repositories/PageNoteRepository.js';
+import { PdfExportService } from './application/pdf/PdfExportService.js';
 import { IndexingService } from './application/indexing/IndexingService.js';
 import { SearchService } from './application/search/SearchService.js';
 import { DocumentOpener } from './application/documents/DocumentOpener.js';
@@ -18,7 +23,8 @@ import { initLogger, logger } from './infrastructure/logging/logger.js';
 import { expandPath } from './infrastructure/filesystem/pathUtils.js';
 import fs from 'fs';
 import { IPC_CHANNELS } from '../shared/ipc.js';
-import type { AppSettings, CreateCourseInput, CreateTaskInput, DocumentFilters, UpdateCourseInput, UpdateTaskInput } from '../shared/types.js';
+import type { AppSettings, CreateCourseInput, CreateTaskInput, DocumentFilters, DocumentReadingState, UpdateCourseInput, UpdateTaskInput } from '../shared/types.js';
+import type { AnnotationSaveInput } from '../shared/ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,6 +42,11 @@ let documentOpener: DocumentOpener;
 let dashboard: DashboardService;
 let backup: BackupService;
 let fileWatcher: FileWatcherService;
+let readingState: ReadingStateRepository;
+let annotations: AnnotationRepository;
+let bookmarks: BookmarkRepository;
+let pageNotes: PageNoteRepository;
+let pdfExport: PdfExportService;
 
 const isDev = !app.isPackaged;
 
@@ -66,6 +77,11 @@ function initServices(): void {
   dashboard = new DashboardService(courses, documents, tasks, pending);
   backup = new BackupService(db, backupDir, courses, documents, tasks, tags);
   fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
+  readingState = new ReadingStateRepository(db.connection);
+  annotations = new AnnotationRepository(db.connection);
+  bookmarks = new BookmarkRepository(db.connection);
+  pageNotes = new PageNoteRepository(db.connection);
+  pdfExport = new PdfExportService(documents, annotations);
 }
 
 function createWindow(): void {
@@ -156,9 +172,8 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LIST, (_, filters?: DocumentFilters) => documents.list(filters));
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_GET, (_, id: string) => documents.getById(id));
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN, async (_, id: string) => {
-    await documentOpener.open(id);
-  });
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN, async (_, id: string) => documentOpener.open(id));
+  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN_EXTERNAL, async (_, id: string) => documentOpener.openExternal(id));
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, async (_, courseId: string) => {
     const course = courses.getById(courseId);
     if (!course?.root_directory) throw new Error('No directory registered');
@@ -184,6 +199,49 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, (_, courseId: string, limit = 5) =>
     documents.getRecentByCourse(courseId, limit),
   );
+
+  ipcMain.handle(IPC_CHANNELS.PDF_LOAD, (_, documentId: string) => {
+    const doc = documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+      throw new Error('PDF not available');
+    }
+    return fs.readFileSync(doc.path);
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_READING_STATE_GET, (_, documentId: string) =>
+    readingState.get(documentId),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_READING_STATE_SAVE, (_, state: Omit<DocumentReadingState, 'updated_at'>) =>
+    readingState.upsert(state),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, (_, documentId: string) =>
+    annotations.listByDocument(documentId),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, (_, items: AnnotationSaveInput[]) => {
+    annotations.batchUpsert(items);
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, (_, id: string) => annotations.delete(id));
+  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_LIST, (_, documentId: string) =>
+    bookmarks.listByDocument(documentId),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_CREATE, (_, documentId: string, page: number, title: string, note?: string) =>
+    bookmarks.create(documentId, page, title, note),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_DELETE, (_, id: string) => bookmarks.delete(id));
+  ipcMain.handle(IPC_CHANNELS.PDF_PAGE_NOTE_GET, (_, documentId: string, page: number) =>
+    pageNotes.get(documentId, page),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_PAGE_NOTE_SAVE, (_, documentId: string, page: number, content: string) =>
+    pageNotes.upsert(documentId, page, content),
+  );
+  ipcMain.handle(IPC_CHANNELS.PDF_EXPORT, async (_, documentId: string) => {
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Export Annotated PDF',
+      defaultPath: 'document_annotated.pdf',
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (result.canceled || !result.filePath) throw new Error('Cancelled');
+    return pdfExport.exportAnnotated(documentId, result.filePath);
+  });
 
   ipcMain.handle(IPC_CHANNELS.TASKS_LIST, (_, filter?: string) => tasks.list(filter));
   ipcMain.handle(IPC_CHANNELS.TASKS_CREATE, (_, input: CreateTaskInput) => tasks.create(input));

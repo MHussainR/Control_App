@@ -171,6 +171,88 @@ export interface ExportData {
   tags: Tag[];
 }
 
+export type AnnotationType = 'stroke' | 'highlighter' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
+export type ReaderTool = 'pan' | 'pen' | 'highlighter' | 'eraser' | 'select' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
+export type ZoomMode = 'fit-width' | 'fit-page' | 'actual' | 'custom';
+
+export interface OpenDocumentResult {
+  mode: 'internal' | 'external';
+  documentId: string;
+}
+
+export interface DocumentReadingState {
+  document_id: string;
+  last_page: number;
+  zoom_level: number;
+  scroll_x: number;
+  scroll_y: number;
+  updated_at: string;
+}
+
+export interface Annotation {
+  id: string;
+  document_id: string;
+  page: number;
+  type: AnnotationType;
+  color: string;
+  width: number;
+  opacity: number;
+  data: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Bookmark {
+  id: string;
+  document_id: string;
+  page: number;
+  title: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface PageNote {
+  id: string;
+  document_id: string;
+  page: number;
+  content: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StrokePoint {
+  x: number;
+  y: number;
+  p?: number;
+}
+
+export interface StrokeData {
+  points: StrokePoint[];
+}
+
+export interface TextAnnotationData {
+  x: number;
+  y: number;
+  content: string;
+  fontSize: number;
+}
+
+export interface ShapeData {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface PdfTabState {
+  documentId: string;
+  filename: string;
+  currentPage: number;
+  totalPages: number;
+  zoom: number;
+  zoomMode: ZoomMode;
+}
+
 export const SUPPORTED_EXTENSIONS = new Set([
   '.pdf', '.md', '.txt', '.png', '.jpg', '.jpeg', '.svg',
   '.py', '.m', '.ipynb', '.csv', '.tex',

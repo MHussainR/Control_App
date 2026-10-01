@@ -9,6 +9,7 @@ import { TasksPage } from './ui/tasks/TasksPage';
 import { SettingsPage } from './ui/settings/SettingsPage';
 import { SearchPalette } from './ui/search/SearchPalette';
 import { CommandPalette } from './ui/search/CommandPalette';
+import { PdfReaderPage } from './ui/reader/PdfReaderPage';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 
 export default function App() {
@@ -18,6 +19,7 @@ export default function App() {
     <>
       <StartupRedirect />
       <Routes>
+        <Route path="/reader/:id" element={<PdfReaderPage />} />
         <Route path="/" element={<Layout />}>
           <Route index element={<DashboardPage />} />
           <Route path="courses" element={<CoursesPage />} />

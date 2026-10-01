@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC_CHANNELS } from '../shared/ipc.js';
-import type { IpcApi } from '../shared/ipc.js';
+import type { IpcApi, AnnotationSaveInput } from '../shared/ipc.js';
 
 const api: IpcApi = {
   courses: {
@@ -16,9 +16,26 @@ const api: IpcApi = {
     list: (filters) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST, filters),
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_GET, id),
     open: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN, id),
+    openExternal: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN_EXTERNAL, id),
     openDirectory: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, courseId),
     locate: (id) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LOCATE, id),
     recentByCourse: (courseId, limit) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, courseId, limit),
+  },
+  pdf: {
+    load: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_LOAD, documentId),
+    getReadingState: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_READING_STATE_GET, documentId),
+    saveReadingState: (state) => ipcRenderer.invoke(IPC_CHANNELS.PDF_READING_STATE_SAVE, state),
+    listAnnotations: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, documentId),
+    saveAnnotations: (items: AnnotationSaveInput[]) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, items),
+    deleteAnnotation: (id) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, id),
+    listBookmarks: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_BOOKMARKS_LIST, documentId),
+    createBookmark: (documentId, page, title, note) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PDF_BOOKMARKS_CREATE, documentId, page, title, note),
+    deleteBookmark: (id) => ipcRenderer.invoke(IPC_CHANNELS.PDF_BOOKMARKS_DELETE, id),
+    getPageNote: (documentId, page) => ipcRenderer.invoke(IPC_CHANNELS.PDF_PAGE_NOTE_GET, documentId, page),
+    savePageNote: (documentId, page, content) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PDF_PAGE_NOTE_SAVE, documentId, page, content),
+    exportAnnotated: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_EXPORT, documentId),
   },
   tasks: {
     list: (filter) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_LIST, filter),

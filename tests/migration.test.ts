@@ -28,7 +28,12 @@ describe('AppDatabase migrations', () => {
     expect(tables.map(t => t.name)).toContain('schema_migrations');
 
     const version = db.connection.prepare('SELECT MAX(version) as v FROM schema_migrations').get() as { v: number };
-    expect(version.v).toBe(1);
+    expect(version.v).toBeGreaterThanOrEqual(2);
+
+    const phase2Tables = db.connection.prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('annotations', 'bookmarks', 'page_notes', 'document_reading_state')`,
+    ).all() as { name: string }[];
+    expect(phase2Tables).toHaveLength(4);
 
     db.close();
   });
@@ -42,7 +47,7 @@ describe('AppDatabase migrations', () => {
 
     const db2 = new AppDatabase(dbPath);
     const count = db2.connection.prepare('SELECT COUNT(*) as c FROM schema_migrations').get() as { c: number };
-    expect(count.c).toBe(1);
+    expect(count.c).toBe(2);
     db2.close();
   });
 });

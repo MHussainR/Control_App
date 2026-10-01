@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { SearchResult } from '@shared/types';
 import { getFileIcon } from '../../utils/format';
+import { openDocument } from '../../utils/openDocument';
 
 export function SearchPalette() {
   const [open, setOpen] = useState(false);
@@ -37,12 +38,7 @@ export function SearchPalette() {
       navigate('/tasks');
     } else if (result.type === 'document') {
       try {
-        const doc = await window.api.documents.get(result.id);
-        if (doc?.is_missing) {
-          await window.api.documents.locate(result.id);
-        } else {
-          await window.api.documents.open(result.id);
-        }
+        await openDocument(result.id, navigate);
       } catch (e) {
         if (e instanceof Error && e.message !== 'Cancelled') {
           alert(e.message);

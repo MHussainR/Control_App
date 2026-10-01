@@ -1,13 +1,18 @@
 import type {
   AppSettings,
+  Annotation,
+  Bookmark,
   CreateCourseInput,
   CreateTaskInput,
   DashboardData,
   Document,
   DocumentFilters,
+  DocumentReadingState,
   DocumentWithCourse,
   ExportData,
   IndexProgress,
+  OpenDocumentResult,
+  PageNote,
   PendingFile,
   SearchResult,
   Task,
@@ -18,6 +23,18 @@ import type {
   CourseWithStats,
   Tag,
 } from './types';
+
+// Re-export AnnotationInput from types - define inline for IPC
+export interface AnnotationSaveInput {
+  id?: string;
+  document_id: string;
+  page: number;
+  type: Annotation['type'];
+  color: string;
+  width: number;
+  opacity: number;
+  data: string;
+}
 
 export const IPC_CHANNELS = {
   // Courses
@@ -33,9 +50,24 @@ export const IPC_CHANNELS = {
   DOCUMENTS_LIST: 'documents:list',
   DOCUMENTS_GET: 'documents:get',
   DOCUMENTS_OPEN: 'documents:open',
+  DOCUMENTS_OPEN_EXTERNAL: 'documents:openExternal',
   DOCUMENTS_OPEN_DIRECTORY: 'documents:openDirectory',
   DOCUMENTS_LOCATE: 'documents:locate',
   DOCUMENTS_RECENT_BY_COURSE: 'documents:recentByCourse',
+
+  // PDF
+  PDF_LOAD: 'pdf:load',
+  PDF_READING_STATE_GET: 'pdf:readingState:get',
+  PDF_READING_STATE_SAVE: 'pdf:readingState:save',
+  PDF_ANNOTATIONS_LIST: 'pdf:annotations:list',
+  PDF_ANNOTATIONS_SAVE: 'pdf:annotations:save',
+  PDF_ANNOTATIONS_DELETE: 'pdf:annotations:delete',
+  PDF_BOOKMARKS_LIST: 'pdf:bookmarks:list',
+  PDF_BOOKMARKS_CREATE: 'pdf:bookmarks:create',
+  PDF_BOOKMARKS_DELETE: 'pdf:bookmarks:delete',
+  PDF_PAGE_NOTE_GET: 'pdf:pageNote:get',
+  PDF_PAGE_NOTE_SAVE: 'pdf:pageNote:save',
+  PDF_EXPORT: 'pdf:export',
 
   // Tasks
   TASKS_LIST: 'tasks:list',
@@ -87,10 +119,25 @@ export interface IpcApi {
   documents: {
     list: (filters?: DocumentFilters) => Promise<DocumentWithCourse[]>;
     get: (id: string) => Promise<DocumentWithCourse | null>;
-    open: (id: string) => Promise<void>;
+    open: (id: string) => Promise<OpenDocumentResult>;
+    openExternal: (id: string) => Promise<void>;
     openDirectory: (courseId: string) => Promise<void>;
     locate: (id: string) => Promise<Document>;
     recentByCourse: (courseId: string, limit?: number) => Promise<DocumentWithCourse[]>;
+  };
+  pdf: {
+    load: (documentId: string) => Promise<Uint8Array>;
+    getReadingState: (documentId: string) => Promise<DocumentReadingState | null>;
+    saveReadingState: (state: Omit<DocumentReadingState, 'updated_at'>) => Promise<DocumentReadingState>;
+    listAnnotations: (documentId: string) => Promise<Annotation[]>;
+    saveAnnotations: (annotations: AnnotationSaveInput[]) => Promise<void>;
+    deleteAnnotation: (id: string) => Promise<void>;
+    listBookmarks: (documentId: string) => Promise<Bookmark[]>;
+    createBookmark: (documentId: string, page: number, title: string, note?: string) => Promise<Bookmark>;
+    deleteBookmark: (id: string) => Promise<void>;
+    getPageNote: (documentId: string, page: number) => Promise<PageNote | null>;
+    savePageNote: (documentId: string, page: number, content: string) => Promise<PageNote>;
+    exportAnnotated: (documentId: string) => Promise<string>;
   };
   tasks: {
     list: (filter?: string) => Promise<TaskWithCourse[]>;
