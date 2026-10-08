@@ -8,6 +8,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   sidebar_collapsed: false,
   last_nav_section: 'dashboard',
   last_course_id: null,
+  restore_pdf_workspace: true,
+  pdf_workspace: null,
   window_width: 1280,
   window_height: 800,
   window_x: null,
@@ -24,8 +26,10 @@ export class SettingsRepository {
     for (const row of rows) {
       const key = row.key as keyof AppSettings;
       const raw = row.value;
-      if (key === 'sidebar_collapsed') {
-        settings.sidebar_collapsed = raw === 'true';
+      if (key === 'sidebar_collapsed' || key === 'restore_pdf_workspace') {
+        settings[key] = raw === 'true';
+      } else if (key === 'pdf_workspace') {
+        settings.pdf_workspace = raw === 'null' ? null : raw;
       } else if (key === 'window_width' || key === 'window_height') {
         settings[key] = parseInt(raw, 10);
       } else if (key === 'window_x' || key === 'window_y') {

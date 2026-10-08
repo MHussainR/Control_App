@@ -12,13 +12,18 @@
 npm install
 ```
 
-`postinstall` runs `electron-builder install-app-deps` to rebuild `better-sqlite3` for Electron.
+`postinstall` runs `electron-rebuild` to compile `better-sqlite3` for Electron's Node version.
+
+The preload script is bundled separately as CommonJS (`preload.cjs`) because ESM preload with imports is unreliable in Electron.
 
 ## Development Workflow
 
 ```bash
 # Start dev server + Electron (rebuilds native modules for Electron first)
 npm run electron:dev
+
+# Verify native modules before launch (also runs automatically in electron:dev):
+npm run verify:electron
 
 # If you ran tests and get a better-sqlite3 version error, run:
 npm run rebuild:electron
@@ -70,14 +75,17 @@ Structured JSON logs written to `userData/logs/masters-os-YYYY-MM-DD.log`.
 
 ## Phase Boundaries
 
-**Do not implement in Phase 1:**
-- PDF reader / annotation
-- Handwritten notebooks
+**Phase 2 (implemented):** Internal PDF reader, annotations, bookmarks, page notes, export, workspace restore.
+
+**Not yet implemented (Phase 3+):**
+- Handwritten notebooks / `.rnote` editor
 - LaTeX rendering
 - Python/MATLAB execution
 - AI features
 
-Stub interfaces (`DocumentOpener`) exist for Phase 2 integration.
+## Bulk course import
+
+Use **Courses → Import from Folder** to create one course per subfolder (e.g. `Convex_Optimization/`, `Digital_Control/`). Nested folders like `Books/`, `Notes/` are indexed automatically.
 
 ## Git Conventions
 

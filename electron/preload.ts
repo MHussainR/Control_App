@@ -11,6 +11,7 @@ const api: IpcApi = {
     delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_DELETE, id),
     rescan: (id) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_RESCAN, id),
     selectDirectory: () => ipcRenderer.invoke(IPC_CHANNELS.COURSES_SELECT_DIRECTORY),
+    importFromParent: (parentDir?: string) => ipcRenderer.invoke(IPC_CHANNELS.COURSES_IMPORT_FROM_PARENT, parentDir),
   },
   documents: {
     list: (filters) => ipcRenderer.invoke(IPC_CHANNELS.DOCUMENTS_LIST, filters),
@@ -23,10 +24,15 @@ const api: IpcApi = {
   },
   pdf: {
     load: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_LOAD, documentId),
+    getUrl: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_GET_URL, documentId),
+    getDocumentInfo: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_DOCUMENT_INFO, documentId),
+    getWorkspace: () => ipcRenderer.invoke(IPC_CHANNELS.PDF_WORKSPACE_GET),
+    saveWorkspace: (state) => ipcRenderer.invoke(IPC_CHANNELS.PDF_WORKSPACE_SAVE, state),
     getReadingState: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_READING_STATE_GET, documentId),
     saveReadingState: (state) => ipcRenderer.invoke(IPC_CHANNELS.PDF_READING_STATE_SAVE, state),
     listAnnotations: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, documentId),
-    saveAnnotations: (items: AnnotationSaveInput[]) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, items),
+    saveAnnotations: (documentId: string, items: AnnotationSaveInput[]) =>
+      ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, documentId, items),
     deleteAnnotation: (id) => ipcRenderer.invoke(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, id),
     listBookmarks: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_BOOKMARKS_LIST, documentId),
     createBookmark: (documentId, page, title, note) =>
@@ -69,6 +75,8 @@ const api: IpcApi = {
   tags: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.TAGS_LIST),
     create: (name, color) => ipcRenderer.invoke(IPC_CHANNELS.TAGS_CREATE, name, color),
+    listForDocument: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.TAGS_LIST_FOR_DOCUMENT, documentId),
+    setForDocument: (documentId, tagIds) => ipcRenderer.invoke(IPC_CHANNELS.TAGS_SET_FOR_DOCUMENT, documentId, tagIds),
   },
   index: {
     cancel: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.INDEX_CANCEL, courseId),

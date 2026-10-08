@@ -13,6 +13,8 @@ import type {
   IndexProgress,
   OpenDocumentResult,
   PageNote,
+  PdfDocumentInfo,
+  PdfWorkspaceState,
   PendingFile,
   SearchResult,
   Task,
@@ -45,6 +47,7 @@ export const IPC_CHANNELS = {
   COURSES_DELETE: 'courses:delete',
   COURSES_RESCAN: 'courses:rescan',
   COURSES_SELECT_DIRECTORY: 'courses:selectDirectory',
+  COURSES_IMPORT_FROM_PARENT: 'courses:importFromParent',
 
   // Documents
   DOCUMENTS_LIST: 'documents:list',
@@ -57,6 +60,10 @@ export const IPC_CHANNELS = {
 
   // PDF
   PDF_LOAD: 'pdf:load',
+  PDF_GET_URL: 'pdf:getUrl',
+  PDF_DOCUMENT_INFO: 'pdf:documentInfo',
+  PDF_WORKSPACE_GET: 'pdf:workspace:get',
+  PDF_WORKSPACE_SAVE: 'pdf:workspace:save',
   PDF_READING_STATE_GET: 'pdf:readingState:get',
   PDF_READING_STATE_SAVE: 'pdf:readingState:save',
   PDF_ANNOTATIONS_LIST: 'pdf:annotations:list',
@@ -101,6 +108,8 @@ export const IPC_CHANNELS = {
   // Tags
   TAGS_LIST: 'tags:list',
   TAGS_CREATE: 'tags:create',
+  TAGS_LIST_FOR_DOCUMENT: 'tags:listForDocument',
+  TAGS_SET_FOR_DOCUMENT: 'tags:setForDocument',
 
   // App
   APP_GET_VERSION: 'app:getVersion',
@@ -115,6 +124,7 @@ export interface IpcApi {
     delete: (id: string) => Promise<{ documents: number; tasks_unlinked: number }>;
     rescan: (id: string) => Promise<void>;
     selectDirectory: () => Promise<string | null>;
+    importFromParent: (parentDir?: string) => Promise<{ created: Course[]; skipped: string[] }>;
   };
   documents: {
     list: (filters?: DocumentFilters) => Promise<DocumentWithCourse[]>;
@@ -127,10 +137,14 @@ export interface IpcApi {
   };
   pdf: {
     load: (documentId: string) => Promise<Uint8Array>;
+    getUrl: (documentId: string) => Promise<string>;
+    getDocumentInfo: (documentId: string) => Promise<PdfDocumentInfo>;
+    getWorkspace: () => Promise<PdfWorkspaceState | null>;
+    saveWorkspace: (state: PdfWorkspaceState) => Promise<void>;
     getReadingState: (documentId: string) => Promise<DocumentReadingState | null>;
     saveReadingState: (state: Omit<DocumentReadingState, 'updated_at'>) => Promise<DocumentReadingState>;
     listAnnotations: (documentId: string) => Promise<Annotation[]>;
-    saveAnnotations: (annotations: AnnotationSaveInput[]) => Promise<void>;
+    saveAnnotations: (documentId: string, annotations: AnnotationSaveInput[]) => Promise<void>;
     deleteAnnotation: (id: string) => Promise<void>;
     listBookmarks: (documentId: string) => Promise<Bookmark[]>;
     createBookmark: (documentId: string, page: number, title: string, note?: string) => Promise<Bookmark>;
@@ -167,6 +181,8 @@ export interface IpcApi {
   tags: {
     list: () => Promise<Tag[]>;
     create: (name: string, color?: string) => Promise<Tag>;
+    listForDocument: (documentId: string) => Promise<Tag[]>;
+    setForDocument: (documentId: string, tagIds: string[]) => Promise<void>;
   };
   index: {
     cancel: (courseId: string) => Promise<void>;

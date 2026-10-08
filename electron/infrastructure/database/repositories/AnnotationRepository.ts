@@ -55,6 +55,18 @@ export class AnnotationRepository {
     stmt(annotations);
   }
 
+  /** Replace document annotations: upsert current set and remove orphans. */
+  syncDocument(documentId: string, items: AnnotationInput[]): void {
+    const sync = this.db.transaction((docId: string, anns: AnnotationInput[]) => {
+      const keepIds = new Set(anns.map(a => a.id).filter((id): id is string => Boolean(id)));
+      for (const existing of this.listByDocument(docId)) {
+        if (!keepIds.has(existing.id)) this.delete(existing.id);
+      }
+      for (const item of anns) this.upsert(item);
+    });
+    sync(documentId, items);
+  }
+
   delete(id: string): void {
     this.db.prepare('DELETE FROM annotations WHERE id = ?').run(id);
   }

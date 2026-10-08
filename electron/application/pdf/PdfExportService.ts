@@ -62,13 +62,37 @@ export class PdfExportService {
       case 'line':
       case 'arrow': {
         const data = JSON.parse(ann.data) as ShapeData;
+        const x1 = data.x1 * pageW;
+        const y1 = pageH - data.y1 * pageH;
+        const x2 = data.x2 * pageW;
+        const y2 = pageH - data.y2 * pageH;
         page.drawLine({
-          start: { x: data.x1 * pageW, y: pageH - data.y1 * pageH },
-          end: { x: data.x2 * pageW, y: pageH - data.y2 * pageH },
+          start: { x: x1, y: y1 },
+          end: { x: x2, y: y2 },
           thickness: ann.width,
           color,
           opacity,
         });
+        if (ann.type === 'arrow') {
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const len = 10;
+          const a1 = angle + Math.PI * 0.85;
+          const a2 = angle - Math.PI * 0.85;
+          page.drawLine({
+            start: { x: x2, y: y2 },
+            end: { x: x2 + len * Math.cos(a1), y: y2 + len * Math.sin(a1) },
+            thickness: ann.width,
+            color,
+            opacity,
+          });
+          page.drawLine({
+            start: { x: x2, y: y2 },
+            end: { x: x2 + len * Math.cos(a2), y: y2 + len * Math.sin(a2) },
+            thickness: ann.width,
+            color,
+            opacity,
+          });
+        }
         break;
       }
       case 'rect': {

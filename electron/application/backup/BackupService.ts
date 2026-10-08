@@ -5,6 +5,10 @@ import type { CourseRepository } from '../../infrastructure/database/repositorie
 import type { DocumentRepository } from '../../infrastructure/database/repositories/DocumentRepository.js';
 import type { TaskRepository } from '../../infrastructure/database/repositories/TaskRepository.js';
 import type { TagRepository } from '../../infrastructure/database/repositories/TagRepository.js';
+import type { AnnotationRepository } from '../../infrastructure/database/repositories/AnnotationRepository.js';
+import type { BookmarkRepository } from '../../infrastructure/database/repositories/BookmarkRepository.js';
+import type { PageNoteRepository } from '../../infrastructure/database/repositories/PageNoteRepository.js';
+import type { ReadingStateRepository } from '../../infrastructure/database/repositories/ReadingStateRepository.js';
 import type { ExportData } from '../../../shared/types.js';
 
 export class BackupService {
@@ -15,6 +19,10 @@ export class BackupService {
     private documents: DocumentRepository,
     private tasks: TaskRepository,
     private tags: TagRepository,
+    private annotations: AnnotationRepository,
+    private bookmarks: BookmarkRepository,
+    private pageNotes: PageNoteRepository,
+    private readingState: ReadingStateRepository,
   ) {}
 
   backup(): string {
@@ -31,12 +39,24 @@ export class BackupService {
   }
 
   export(): ExportData {
+    const allDocs = this.documents.list();
+    const annotations = allDocs.flatMap(d => this.annotations.listByDocument(d.id));
+    const bookmarks = allDocs.flatMap(d => this.bookmarks.listByDocument(d.id));
+    const pageNotes = allDocs.flatMap(d => this.pageNotes.listByDocument(d.id));
+    const readingStates = allDocs
+      .map(d => this.readingState.get(d.id))
+      .filter((s): s is NonNullable<typeof s> => s !== null);
+
     return {
       exported_at: new Date().toISOString(),
       courses: this.courses.list(),
-      documents: this.documents.list(),
+      documents: allDocs,
       tasks: this.tasks.list(),
       tags: this.tags.list(),
+      annotations,
+      bookmarks,
+      page_notes: pageNotes,
+      reading_states: readingStates,
     };
   }
 }

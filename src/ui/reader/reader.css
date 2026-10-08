@@ -226,3 +226,273 @@
 .color-swatch.active {
   border-color: var(--text-primary);
 }
+
+.pdf-save-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  min-width: 60px;
+  text-align: center;
+}
+
+.pdf-error {
+  align-items: center;
+  justify-content: center;
+}
+
+.pdf-error-box {
+  text-align: center;
+  max-width: 420px;
+  padding: 32px;
+}
+
+.pdf-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ccc;
+  font-size: 14px;
+}
+
+.pdf-scroll-area {
+  position: relative;
+}
+
+.pdf-status-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.pdf-page-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pdf-page-input {
+  width: 40px;
+  text-align: center;
+  font-size: 12px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.pdf-search-results {
+  max-height: 120px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+.pdf-search-result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.pdf-search-result:hover,
+.pdf-search-result.active {
+  background: var(--accent-subtle);
+}
+
+.pdf-search-result-page {
+  font-weight: 600;
+  margin-right: 8px;
+}
+
+.pdf-search-result-text {
+  color: var(--text-muted);
+}
+
+.pdf-thumbnail-placeholder {
+  height: 100px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+}
+
+.pdf-split-resize {
+  width: 4px;
+  cursor: col-resize;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.pdf-split-resize:hover {
+  background: var(--accent);
+}
+
+.pdf-split-note {
+  flex-shrink: 0;
+}
+
+.pdf-reader.focus-mode .pdf-reader-header,
+.pdf-reader.focus-mode .pdf-toolbar,
+.pdf-reader.focus-mode .pdf-sidebar,
+.pdf-reader.focus-mode .pdf-split-note,
+.pdf-reader.focus-mode .pdf-split-resize {
+  display: none;
+}
+
+.pdf-focus-exit {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 100;
+  padding: 6px 12px;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  border: none;
+  cursor: pointer;
+}
+
+.pdf-header-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 200px;
+}
+
+.pdf-header-filename {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-header-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-panel {
+  width: 220px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-secondary);
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.pdf-panel-title {
+  padding: 12px;
+  font-weight: 600;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.pdf-panel-empty {
+  padding: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.pdf-info-list {
+  padding: 8px 12px;
+  font-size: 12px;
+}
+
+.pdf-info-list dt {
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+
+.pdf-info-list dd {
+  margin: 2px 0 0;
+  word-break: break-word;
+}
+
+.pdf-outline-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 6px 12px 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pdf-outline-item:hover:not(:disabled) {
+  background: var(--accent-subtle);
+}
+
+.pdf-outline-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pdf-outline-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdf-outline-page {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+
+.pdf-scroll-area.grab-pan {
+  cursor: grab;
+}
+
+.pdf-scroll-area.grab-pan:active {
+  cursor: grabbing;
+}
+
+.pdf-scroll-area.continuous {
+  align-items: flex-start;
+}
+
+.pdf-continuous-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.pdf-page-placeholder {
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+}
+
+.pdf-page-rotation-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 10px;
+  padding: 2px 6px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  border-radius: var(--radius);
+}
+
+.annotation-selected {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.pdf-reader.focus-mode .pdf-panel {
+  display: none;
+}

@@ -85,6 +85,19 @@ export function SettingsPage() {
               <option value="last_section">Restore Last Section</option>
             </select>
           </div>
+          <div className="form-group">
+            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={settings.restore_pdf_workspace}
+                onChange={e => update({ restore_pdf_workspace: e.target.checked })}
+              />
+              Restore PDF workspace on startup
+            </label>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
+              Reopen PDF tabs from your last reading session when launching the app.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -125,7 +138,7 @@ export function SettingsPage() {
         <h2 className="section-title">About</h2>
         <div className="card">
           <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            Master's OS v{version} — Phase 1 Foundation
+            Master's OS v{version} — Phase 2 PDF Reader & Annotations
           </p>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
             Local-first academic workspace. No telemetry. No cloud sync.

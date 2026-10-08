@@ -77,4 +77,43 @@ describe('Phase 2 repositories', () => {
     pageNotes.upsert(documentId, 5, 'Updated note');
     expect(pageNotes.get(documentId, 5)?.content).toBe('Updated note');
   });
+
+  it('syncDocument removes orphan annotations on undo', () => {
+    const a1 = annotations.upsert({
+      id: 'ann-1',
+      document_id: documentId,
+      page: 1,
+      type: 'stroke',
+      color: '#000',
+      width: 2,
+      opacity: 1,
+      data: JSON.stringify({ points: [{ x: 0.1, y: 0.2, p: 0.5 }] }),
+    });
+    const a2 = annotations.upsert({
+      id: 'ann-2',
+      document_id: documentId,
+      page: 1,
+      type: 'stroke',
+      color: '#000',
+      width: 2,
+      opacity: 1,
+      data: JSON.stringify({ points: [{ x: 0.2, y: 0.3, p: 0.5 }] }),
+    });
+    expect(annotations.listByDocument(documentId)).toHaveLength(2);
+
+    annotations.syncDocument(documentId, [{
+      id: a1.id,
+      document_id: documentId,
+      page: 1,
+      type: 'stroke',
+      color: '#000',
+      width: 2,
+      opacity: 1,
+      data: a1.data,
+    }]);
+
+    const remaining = annotations.listByDocument(documentId);
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].id).toBe('ann-1');
+  });
 });

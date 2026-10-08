@@ -17,6 +17,24 @@ export class TagRepository {
     return this.map(asRow(this.db.prepare('SELECT * FROM tags WHERE id = ?').get(id)));
   }
 
+  listForDocument(documentId: string): Tag[] {
+    return this.db.prepare(`
+      SELECT t.* FROM tags t
+      JOIN document_tags dt ON dt.tag_id = t.id
+      WHERE dt.document_id = ?
+      ORDER BY t.name ASC
+    `).all(documentId).map(row => this.map(asRow(row)));
+  }
+
+  setForDocument(documentId: string, tagIds: string[]): void {
+    const tx = this.db.transaction((docId: string, ids: string[]) => {
+      this.db.prepare('DELETE FROM document_tags WHERE document_id = ?').run(docId);
+      const stmt = this.db.prepare('INSERT INTO document_tags (document_id, tag_id) VALUES (?, ?)');
+      for (const tagId of ids) stmt.run(docId, tagId);
+    });
+    tx(documentId, tagIds);
+  }
+
   private map(row: DbRow): Tag {
     return {
       id: row.id as string,

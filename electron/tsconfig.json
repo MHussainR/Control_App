@@ -11,5 +11,6 @@
     "resolveJsonModule": true,
     "declaration": false
   },
-  "include": ["./**/*", "../shared/**/*"]
+  "include": ["./**/*", "../shared/**/*"],
+  "exclude": ["preload.ts"]
 }

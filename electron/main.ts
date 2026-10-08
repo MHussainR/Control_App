@@ -1,6 +1,6 @@
-import { app, BrowserWindow, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, protocol, net } from 'electron';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { AppDatabase } from './infrastructure/database/Database.js';
 import { CourseRepository } from './infrastructure/database/repositories/CourseRepository.js';
 import { DocumentRepository } from './infrastructure/database/repositories/DocumentRepository.js';
@@ -18,6 +18,7 @@ import { SearchService } from './application/search/SearchService.js';
 import { DocumentOpener } from './application/documents/DocumentOpener.js';
 import { DashboardService } from './application/dashboard/DashboardService.js';
 import { BackupService } from './application/backup/BackupService.js';
+import { CourseImportService } from './application/courses/CourseImportService.js';
 import { FileWatcherService } from './infrastructure/watcher/FileWatcherService.js';
 import { initLogger, logger } from './infrastructure/logging/logger.js';
 import { expandPath } from './infrastructure/filesystem/pathUtils.js';
@@ -47,8 +48,22 @@ let annotations: AnnotationRepository;
 let bookmarks: BookmarkRepository;
 let pageNotes: PageNoteRepository;
 let pdfExport: PdfExportService;
+let courseImport: CourseImportService;
 
 const isDev = !app.isPackaged;
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'mastersos',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      bypassCSP: true,
+      stream: true,
+    },
+  },
+]);
 
 function getMainWindow(): BrowserWindow | null {
   return mainWindow;
@@ -71,16 +86,18 @@ function initServices(): void {
   pending = new PendingFileRepository(db.connection);
   tags = new TagRepository(db.connection);
 
-  indexing = new IndexingService(courses, documents, getMainWindow);
-  search = new SearchService(db.connection);
-  documentOpener = new DocumentOpener(documents);
-  dashboard = new DashboardService(courses, documents, tasks, pending);
-  backup = new BackupService(db, backupDir, courses, documents, tasks, tags);
-  fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   readingState = new ReadingStateRepository(db.connection);
   annotations = new AnnotationRepository(db.connection);
   bookmarks = new BookmarkRepository(db.connection);
   pageNotes = new PageNoteRepository(db.connection);
+
+  indexing = new IndexingService(courses, documents, getMainWindow);
+  search = new SearchService(db.connection);
+  documentOpener = new DocumentOpener(documents);
+  dashboard = new DashboardService(courses, documents, tasks, pending);
+  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState);
+  courseImport = new CourseImportService(courses, indexing);
+  fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   pdfExport = new PdfExportService(documents, annotations);
 }
 
@@ -96,7 +113,7 @@ function createWindow(): void {
     minHeight: 600,
     title: "Master's OS",
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
@@ -169,6 +186,20 @@ function registerIpcHandlers(): void {
     });
     return result.canceled ? null : result.filePaths[0];
   });
+  ipcMain.handle(IPC_CHANNELS.COURSES_IMPORT_FROM_PARENT, async (_, parentDir?: string) => {
+    let dir = parentDir ? expandPath(parentDir) : undefined;
+    if (!dir) {
+      const result = await dialog.showOpenDialog(mainWindow!, {
+        properties: ['openDirectory'],
+        title: 'Select Parent Folder (subfolders become courses)',
+      });
+      if (result.canceled || !result.filePaths[0]) return { created: [], skipped: [] };
+      dir = result.filePaths[0];
+    }
+    const result = courseImport.importFromParent(dir);
+    fileWatcher.refresh();
+    return result;
+  });
 
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LIST, (_, filters?: DocumentFilters) => documents.list(filters));
   ipcMain.handle(IPC_CHANNELS.DOCUMENTS_GET, (_, id: string) => documents.getById(id));
@@ -207,6 +238,51 @@ function registerIpcHandlers(): void {
     }
     return fs.readFileSync(doc.path);
   });
+  ipcMain.handle(IPC_CHANNELS.PDF_GET_URL, (_, documentId: string) => {
+    const doc = documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+      throw new Error('PDF not available');
+    }
+    return `mastersos://pdf/${encodeURIComponent(documentId)}`;
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_DOCUMENT_INFO, (_, documentId: string) => {
+    const doc = documents.getById(documentId);
+    if (!doc) throw new Error('Document not found');
+    const course = courses.getById(doc.course_id);
+    const anns = annotations.listByDocument(documentId);
+    const annotatedPages = new Set(anns.map(a => a.page));
+    const courseDocs = documents.list({ course_id: doc.course_id });
+    const courseTasks = tasks.list().filter(t => t.course_id === doc.course_id);
+    return {
+      document_id: doc.id,
+      filename: doc.filename,
+      path: doc.path,
+      course_id: doc.course_id,
+      course_name: course?.name ?? 'Unknown',
+      course_code: course?.code ?? null,
+      file_size: doc.file_size,
+      modified_at: doc.modified_at,
+      page_count: null,
+      annotation_count: anns.length,
+      annotated_page_count: annotatedPages.size,
+      bookmark_count: bookmarks.listByDocument(documentId).length,
+      page_note_count: pageNotes.listByDocument(documentId).length,
+      document_count: courseDocs.length,
+      task_count: courseTasks.filter(t => t.status !== 'completed').length,
+    };
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_WORKSPACE_GET, () => {
+    const raw = settings.get().pdf_workspace;
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as import('../shared/types.js').PdfWorkspaceState;
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_WORKSPACE_SAVE, (_, state: import('../shared/types.js').PdfWorkspaceState) => {
+    settings.update({ pdf_workspace: JSON.stringify(state) });
+  });
   ipcMain.handle(IPC_CHANNELS.PDF_READING_STATE_GET, (_, documentId: string) =>
     readingState.get(documentId),
   );
@@ -216,8 +292,8 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, (_, documentId: string) =>
     annotations.listByDocument(documentId),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, (_, items: AnnotationSaveInput[]) => {
-    annotations.batchUpsert(items);
+  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, (_, documentId: string, items: AnnotationSaveInput[]) => {
+    annotations.syncDocument(documentId, items);
   });
   ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, (_, id: string) => annotations.delete(id));
   ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_LIST, (_, documentId: string) =>
@@ -234,9 +310,13 @@ function registerIpcHandlers(): void {
     pageNotes.upsert(documentId, page, content),
   );
   ipcMain.handle(IPC_CHANNELS.PDF_EXPORT, async (_, documentId: string) => {
+    const doc = documents.getById(documentId);
+    const defaultName = doc
+      ? `${path.basename(doc.path, path.extname(doc.path))}_annotated.pdf`
+      : 'document_annotated.pdf';
     const result = await dialog.showSaveDialog(mainWindow!, {
       title: 'Export Annotated PDF',
-      defaultPath: 'document_annotated.pdf',
+      defaultPath: defaultName,
       filters: [{ name: 'PDF', extensions: ['pdf'] }],
     });
     if (result.canceled || !result.filePath) throw new Error('Cancelled');
@@ -285,15 +365,42 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(IPC_CHANNELS.TAGS_LIST, () => tags.list());
   ipcMain.handle(IPC_CHANNELS.TAGS_CREATE, (_, name: string, color?: string) => tags.create(name, color));
+  ipcMain.handle(IPC_CHANNELS.TAGS_LIST_FOR_DOCUMENT, (_, documentId: string) => tags.listForDocument(documentId));
+  ipcMain.handle(IPC_CHANNELS.TAGS_SET_FOR_DOCUMENT, (_, documentId: string, tagIds: string[]) => {
+    tags.setForDocument(documentId, tagIds);
+  });
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
 }
 
 app.whenReady().then(() => {
-  initServices();
-  registerIpcHandlers();
-  createWindow();
-  fileWatcher.start();
+  try {
+    initServices();
+    protocol.handle('mastersos', (request) => {
+      const url = new URL(request.url);
+      if (url.hostname !== 'pdf') {
+        return new Response('Not found', { status: 404 });
+      }
+      const documentId = decodeURIComponent(url.pathname.replace(/^\//, ''));
+      const doc = documents.getById(documentId);
+      if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+        return new Response('Not found', { status: 404 });
+      }
+      return net.fetch(pathToFileURL(doc.path).href);
+    });
+    registerIpcHandlers();
+    createWindow();
+    fileWatcher.start();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logger.error('Failed to start application', { error: message });
+    dialog.showErrorBox(
+      "Master's OS — Startup Failed",
+      `${message}\n\nIf this mentions NODE_MODULE_VERSION, run:\n  npm run rebuild:electron`,
+    );
+    app.quit();
+    return;
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -301,8 +408,12 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
-  fileWatcher.stop();
-  db.close();
+  try {
+    fileWatcher?.stop();
+    db?.close();
+  } catch {
+    // ignore shutdown errors
+  }
   if (process.platform !== 'darwin') app.quit();
 });
 

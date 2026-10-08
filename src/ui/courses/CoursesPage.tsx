@@ -26,7 +26,13 @@ export function CoursesPage() {
     <div className="page">
       <div className="page-header">
         <h1 className="page-title">Courses</h1>
-        <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Add Course</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn btn-secondary" onClick={async () => {
+            const result = await window.api.courses.importFromParent();
+            if (result.created.length > 0) load();
+          }}>Import from Folder</button>
+          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>+ Add Course</button>
+        </div>
       </div>
 
       {indexing && (

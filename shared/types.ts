@@ -73,11 +73,39 @@ export interface AppSettings {
   sidebar_collapsed: boolean;
   last_nav_section: NavSection;
   last_course_id: string | null;
+  restore_pdf_workspace: boolean;
+  pdf_workspace: string | null;
   window_width: number;
   window_height: number;
   window_x: number | null;
   window_y: number | null;
 }
+
+export interface PdfWorkspaceState {
+  tabs: { documentId: string; filename: string }[];
+  activeDocumentId: string | null;
+  savedAt: string;
+}
+
+export interface PdfDocumentInfo {
+  document_id: string;
+  filename: string;
+  path: string;
+  course_id: string;
+  course_name: string;
+  course_code: string | null;
+  file_size: number;
+  modified_at: string | null;
+  page_count: number | null;
+  annotation_count: number;
+  annotated_page_count: number;
+  bookmark_count: number;
+  page_note_count: number;
+  document_count: number;
+  task_count: number;
+}
+
+export type PdfScrollMode = 'single' | 'continuous';
 
 export interface SearchResult {
   id: string;
@@ -163,14 +191,6 @@ export interface DashboardData {
   pending_files: PendingFile[];
 }
 
-export interface ExportData {
-  exported_at: string;
-  courses: Course[];
-  documents: Document[];
-  tasks: Task[];
-  tags: Tag[];
-}
-
 export type AnnotationType = 'stroke' | 'highlighter' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
 export type ReaderTool = 'pan' | 'pen' | 'highlighter' | 'eraser' | 'select' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
 export type ZoomMode = 'fit-width' | 'fit-page' | 'actual' | 'custom';
@@ -220,6 +240,18 @@ export interface PageNote {
   updated_at: string;
 }
 
+export interface ExportData {
+  exported_at: string;
+  courses: Course[];
+  documents: Document[];
+  tasks: Task[];
+  tags: Tag[];
+  annotations: Annotation[];
+  bookmarks: Bookmark[];
+  page_notes: PageNote[];
+  reading_states: DocumentReadingState[];
+}
+
 export interface StrokePoint {
   x: number;
   y: number;
@@ -255,7 +287,7 @@ export interface PdfTabState {
 
 export const SUPPORTED_EXTENSIONS = new Set([
   '.pdf', '.md', '.txt', '.png', '.jpg', '.jpeg', '.svg',
-  '.py', '.m', '.ipynb', '.csv', '.tex',
+  '.py', '.m', '.ipynb', '.csv', '.tex', '.rnote', '.doc', '.docx',
 ]);
 
 export const MIME_TYPES: Record<string, string> = {
@@ -271,4 +303,22 @@ export const MIME_TYPES: Record<string, string> = {
   '.ipynb': 'application/x-ipynb+json',
   '.csv': 'text/csv',
   '.tex': 'application/x-tex',
+  '.rnote': 'application/octet-stream',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 };
+
+export const ANNOTATION_SCHEMA_VERSION = 1;
+
+export function wrapAnnotationData(data: Record<string, unknown>): string {
+  return JSON.stringify({ v: ANNOTATION_SCHEMA_VERSION, ...data });
+}
+
+export function parseAnnotationData(raw: string): Record<string, unknown> {
+  const parsed = JSON.parse(raw) as Record<string, unknown>;
+  if (parsed.v !== undefined) {
+    const { v: _v, ...rest } = parsed;
+    return rest;
+  }
+  return parsed;
+}

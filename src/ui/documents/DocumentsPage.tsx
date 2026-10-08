@@ -1,34 +1,39 @@
 import { useEffect, useState } from 'react';
-import type { CourseWithStats, DocumentWithCourse } from '@shared/types';
+import type { CourseWithStats, DocumentWithCourse, Tag } from '@shared/types';
 import { useNavigate } from 'react-router-dom';
 import { formatDate, formatFileSize, getFileIcon } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
 
-const EXTENSIONS = ['.pdf', '.md', '.txt', '.py', '.m', '.ipynb', '.tex', '.csv', '.png', '.jpg'];
+const EXTENSIONS = ['.pdf', '.md', '.txt', '.py', '.m', '.ipynb', '.tex', '.csv', '.png', '.jpg', '.rnote'];
 
 export function DocumentsPage() {
   const navigate = useNavigate();
   const [documents, setDocuments] = useState<DocumentWithCourse[]>([]);
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
+  const [tags, setTags] = useState<Tag[]>([]);
   const [courseFilter, setCourseFilter] = useState('');
   const [extFilter, setExtFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState('');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
 
   const load = async () => {
-    const [docs, crs] = await Promise.all([
+    const [docs, crs, tagList] = await Promise.all([
       window.api.documents.list({
         course_id: courseFilter || undefined,
         extension: extFilter || undefined,
+        tag_id: tagFilter || undefined,
         search: search || undefined,
       }),
       window.api.courses.list(),
+      window.api.tags.list(),
     ]);
     setDocuments(docs);
     setCourses(crs);
+    setTags(tagList);
   };
 
-  useEffect(() => { load(); }, [courseFilter, extFilter, search]);
+  useEffect(() => { load(); }, [courseFilter, extFilter, tagFilter, search]);
 
   const openDoc = async (d: DocumentWithCourse) => {
     if (d.is_missing) {
@@ -63,6 +68,10 @@ export function DocumentsPage() {
         <select value={extFilter} onChange={e => setExtFilter(e.target.value)}>
           <option value="">All types</option>
           {EXTENSIONS.map(e => <option key={e} value={e}>{e}</option>)}
+        </select>
+        <select value={tagFilter} onChange={e => setTagFilter(e.target.value)}>
+          <option value="">All tags</option>
+          {tags.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       </div>
 
