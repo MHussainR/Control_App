@@ -44,6 +44,10 @@ export function SearchPalette() {
           alert(e.message);
         }
       }
+    } else if (result.type === 'note') {
+      navigate(`/notes/${result.id}`);
+    } else if (result.type === 'notebook') {
+      navigate(`/notebooks/${result.id}`);
     }
   }, [navigate]);
 
@@ -59,6 +63,8 @@ export function SearchPalette() {
   const icon = (r: SearchResult) => {
     if (r.type === 'document') return getFileIcon(r.path ? '.' + r.path.split('.').pop() : null);
     if (r.type === 'task') return '📝';
+    if (r.type === 'note') return '✎';
+    if (r.type === 'notebook') return '📓';
     return '📚';
   };
 
@@ -68,7 +74,7 @@ export function SearchPalette() {
         <input
           ref={inputRef}
           className="palette-input"
-          placeholder="Search files, tasks, courses…"
+          placeholder="Search files, notes, notebooks, tasks, courses…"
           value={query}
           onChange={e => { setQuery(e.target.value); setSelected(0); }}
           onKeyDown={handleKeyDown}

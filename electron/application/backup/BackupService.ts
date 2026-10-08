@@ -9,6 +9,9 @@ import type { AnnotationRepository } from '../../infrastructure/database/reposit
 import type { BookmarkRepository } from '../../infrastructure/database/repositories/BookmarkRepository.js';
 import type { PageNoteRepository } from '../../infrastructure/database/repositories/PageNoteRepository.js';
 import type { ReadingStateRepository } from '../../infrastructure/database/repositories/ReadingStateRepository.js';
+import type { NoteRepository } from '../../infrastructure/database/repositories/NoteRepository.js';
+import type { NotebookRepository } from '../../infrastructure/database/repositories/NotebookRepository.js';
+import type { StudySessionRepository } from '../../infrastructure/database/repositories/StudySessionRepository.js';
 import type { ExportData } from '../../../shared/types.js';
 
 export class BackupService {
@@ -23,6 +26,9 @@ export class BackupService {
     private bookmarks: BookmarkRepository,
     private pageNotes: PageNoteRepository,
     private readingState: ReadingStateRepository,
+    private notes: NoteRepository,
+    private notebooks: NotebookRepository,
+    private sessions: StudySessionRepository,
   ) {}
 
   backup(): string {
@@ -57,6 +63,9 @@ export class BackupService {
       bookmarks,
       page_notes: pageNotes,
       reading_states: readingStates,
+      notes: this.notes.list(),
+      notebooks: this.notebooks.list(),
+      study_sessions: this.sessions.list(200),
     };
   }
 }

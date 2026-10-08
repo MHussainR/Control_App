@@ -309,7 +309,24 @@ export function PdfReaderPage() {
             try { setToast(`Exported to: ${await window.api.pdf.exportAnnotated(activeId)}`); }
             catch (e) { if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message); }
           }}
-          onOpenExternal={() => activeId && window.api.documents.openExternal(activeId)} />
+          onOpenExternal={() => activeId && window.api.documents.openExternal(activeId)}
+          onCreateNote={async () => {
+            if (!activeId || !docInfo) return;
+            const note = await window.api.notes.create({
+              title: `${docInfo.filename} — page ${currentPage}`,
+              content: `Notes on **${docInfo.filename}**, page ${currentPage}.\n\n`,
+              course_id: docInfo.course_id,
+              type: 'mixed',
+              created_from: `pdf:${activeId}:${currentPage}`,
+            });
+            await window.api.notes.createLink({
+              note_id: note.id,
+              target_type: 'document',
+              target_id: activeId,
+              page: currentPage,
+            });
+            navigate(`/notes/${note.id}`);
+          }} />
       )}
       {focusMode && <button className="pdf-focus-exit" onClick={() => setFocusMode(false)}>Exit Focus</button>}
 

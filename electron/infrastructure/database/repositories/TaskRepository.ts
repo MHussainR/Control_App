@@ -57,8 +57,8 @@ export class TaskRepository {
     const id = uuidv4();
     const now = new Date().toISOString();
     this.db.prepare(`
-      INSERT INTO tasks (id, course_id, title, description, status, priority, due_date, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO tasks (id, course_id, title, description, status, priority, due_date, created_at, updated_at, document_id, note_id, page)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       input.course_id ?? null,
@@ -69,6 +69,9 @@ export class TaskRepository {
       input.due_date ?? null,
       now,
       now,
+      input.document_id ?? null,
+      input.note_id ?? null,
+      input.page ?? null,
     );
     return this.getById(id)!;
   }
@@ -86,7 +89,8 @@ export class TaskRepository {
     this.db.prepare(`
       UPDATE tasks SET
         course_id = ?, title = ?, description = ?, status = ?,
-        priority = ?, due_date = ?, updated_at = ?, completed_at = ?
+        priority = ?, due_date = ?, updated_at = ?, completed_at = ?,
+        document_id = ?, note_id = ?, page = ?
       WHERE id = ?
     `).run(
       input.course_id !== undefined ? input.course_id : existing.course_id,
@@ -97,6 +101,9 @@ export class TaskRepository {
       input.due_date !== undefined ? input.due_date : existing.due_date,
       now,
       completedAt,
+      input.document_id !== undefined ? input.document_id : existing.document_id,
+      input.note_id !== undefined ? input.note_id : existing.note_id,
+      input.page !== undefined ? input.page : existing.page,
       id,
     );
     return this.getById(id)!;
@@ -155,6 +162,9 @@ export class TaskRepository {
       created_at: row.created_at as string,
       updated_at: row.updated_at as string,
       completed_at: row.completed_at as string | null,
+      document_id: (row.document_id as string | null) ?? null,
+      note_id: (row.note_id as string | null) ?? null,
+      page: (row.page as number | null) ?? null,
       course_name: row.course_name as string | null,
     };
   }

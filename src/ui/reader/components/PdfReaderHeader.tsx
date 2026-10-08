@@ -14,11 +14,12 @@ interface PdfReaderHeaderProps {
   onFocusMode: () => void;
   onExport: () => void;
   onOpenExternal: () => void;
+  onCreateNote?: () => void;
 }
 
 export function PdfReaderHeader({
   tabs, activeId, activeTab, docInfo, saveStatus,
-  onBack, onSwitchTab, onCloseTab, onFocusMode, onExport, onOpenExternal,
+  onBack, onSwitchTab, onCloseTab, onFocusMode, onExport, onOpenExternal, onCreateNote,
 }: PdfReaderHeaderProps) {
   return (
     <div className="pdf-reader-header">
@@ -37,6 +38,7 @@ export function PdfReaderHeader({
       </div>
       <span className="pdf-save-status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ Saved' : ''}</span>
       <button className="btn btn-secondary btn-sm" onClick={onFocusMode}>Focus</button>
+      {onCreateNote && <button className="btn btn-secondary btn-sm" onClick={onCreateNote}>Note from page</button>}
       <button className="btn btn-secondary btn-sm" onClick={onExport}>Export PDF</button>
       <button className="btn btn-secondary btn-sm" onClick={onOpenExternal}>Open Externally</button>
     </div>

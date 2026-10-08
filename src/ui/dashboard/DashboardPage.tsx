@@ -98,6 +98,33 @@ export function DashboardPage() {
         </section>
       )}
 
+      {data.active_session && (
+        <section className="section">
+          <h2 className="section-title">Study session</h2>
+          <div className="card list-item" onClick={() => navigate('/study')}>
+            <div>
+              <strong>{data.active_session.title ?? 'In progress'}</strong>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{data.active_session.course_name ?? 'No course'}</div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {data.recent_notes.length > 0 && (
+        <section className="section">
+          <h2 className="section-title">Recent Notes</h2>
+          {data.recent_notes.map(n => (
+            <div key={n.id} className="list-item" onClick={() => navigate(`/notes/${n.id}`)}>
+              <span>✎</span>
+              <div>
+                <div>{n.title}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{n.course_name ?? 'No course'}</div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {data.recent_documents.length > 0 && (
         <section className="section">
           <h2 className="section-title">Recently Opened</h2>

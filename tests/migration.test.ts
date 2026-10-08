@@ -34,6 +34,10 @@ describe('AppDatabase migrations', () => {
       `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('annotations', 'bookmarks', 'page_notes', 'document_reading_state')`,
     ).all() as { name: string }[];
     expect(phase2Tables).toHaveLength(4);
+    const notesTable = db.connection.prepare(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='notes'`,
+    ).get();
+    expect(notesTable).toBeTruthy();
 
     db.close();
   });
@@ -47,7 +51,7 @@ describe('AppDatabase migrations', () => {
 
     const db2 = new AppDatabase(dbPath);
     const count = db2.connection.prepare('SELECT COUNT(*) as c FROM schema_migrations').get() as { c: number };
-    expect(count.c).toBe(2);
+    expect(count.c).toBe(5);
     db2.close();
   });
 });

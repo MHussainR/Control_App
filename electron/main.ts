@@ -13,6 +13,10 @@ import { AnnotationRepository } from './infrastructure/database/repositories/Ann
 import { BookmarkRepository } from './infrastructure/database/repositories/BookmarkRepository.js';
 import { PageNoteRepository } from './infrastructure/database/repositories/PageNoteRepository.js';
 import { PdfExportService } from './application/pdf/PdfExportService.js';
+import { NoteRepository } from './infrastructure/database/repositories/NoteRepository.js';
+import { NotebookRepository } from './infrastructure/database/repositories/NotebookRepository.js';
+import { NoteLinkRepository } from './infrastructure/database/repositories/NoteLinkRepository.js';
+import { StudySessionRepository } from './infrastructure/database/repositories/StudySessionRepository.js';
 import { IndexingService } from './application/indexing/IndexingService.js';
 import { SearchService } from './application/search/SearchService.js';
 import { DocumentOpener } from './application/documents/DocumentOpener.js';
@@ -24,7 +28,7 @@ import { initLogger, logger } from './infrastructure/logging/logger.js';
 import { expandPath } from './infrastructure/filesystem/pathUtils.js';
 import fs from 'fs';
 import { IPC_CHANNELS } from '../shared/ipc.js';
-import type { AppSettings, CreateCourseInput, CreateTaskInput, DocumentFilters, DocumentReadingState, UpdateCourseInput, UpdateTaskInput } from '../shared/types.js';
+import type { AppSettings, CreateCourseInput, CreateNoteInput, CreateNoteLinkInput, CreateNotebookInput, CreateTaskInput, DocumentFilters, DocumentReadingState, StartSessionInput, UpdateCourseInput, UpdateNoteInput, UpdateTaskInput } from '../shared/types.js';
 import type { AnnotationSaveInput } from '../shared/ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +53,10 @@ let bookmarks: BookmarkRepository;
 let pageNotes: PageNoteRepository;
 let pdfExport: PdfExportService;
 let courseImport: CourseImportService;
+let notes: NoteRepository;
+let notebooks: NotebookRepository;
+let noteLinks: NoteLinkRepository;
+let sessions: StudySessionRepository;
 
 const isDev = !app.isPackaged;
 
@@ -91,11 +99,16 @@ function initServices(): void {
   bookmarks = new BookmarkRepository(db.connection);
   pageNotes = new PageNoteRepository(db.connection);
 
+  notes = new NoteRepository(db.connection);
+  notebooks = new NotebookRepository(db.connection);
+  noteLinks = new NoteLinkRepository(db.connection);
+  sessions = new StudySessionRepository(db.connection);
+
   indexing = new IndexingService(courses, documents, getMainWindow);
   search = new SearchService(db.connection);
   documentOpener = new DocumentOpener(documents);
-  dashboard = new DashboardService(courses, documents, tasks, pending);
-  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState);
+  dashboard = new DashboardService(courses, documents, tasks, pending, notes, sessions);
+  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState, notes, notebooks, sessions);
   courseImport = new CourseImportService(courses, indexing);
   fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   pdfExport = new PdfExportService(documents, annotations);
@@ -371,6 +384,82 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
+
+  ipcMain.handle(IPC_CHANNELS.NOTES_LIST, (_, courseId?: string) => notes.list(courseId));
+  ipcMain.handle(IPC_CHANNELS.NOTES_GET, (_, id: string) => notes.getById(id));
+  ipcMain.handle(IPC_CHANNELS.NOTES_CREATE, (_, input: CreateNoteInput) => notes.create(input));
+  ipcMain.handle(IPC_CHANNELS.NOTES_UPDATE, (_, id: string, input: UpdateNoteInput) => notes.update(id, input));
+  ipcMain.handle(IPC_CHANNELS.NOTES_DELETE, (_, id: string) => notes.delete(id));
+  ipcMain.handle(IPC_CHANNELS.NOTES_EXPORT, async (_, id: string) => {
+    const note = notes.getById(id);
+    if (!note) throw new Error('Note not found');
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Export Note',
+      defaultPath: `${note.title.replace(/[^\w-]+/g, '_')}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (result.canceled || !result.filePath) throw new Error('Cancelled');
+    const strokes = notes.listStrokes(id);
+    const ink = strokes.length
+      ? `\n\n---\n\n## Handwriting (${strokes.length} strokes)\n\n\`\`\`json\n${JSON.stringify(strokes, null, 2)}\n\`\`\`\n`
+      : '';
+    fs.writeFileSync(result.filePath, `# ${note.title}\n\n${note.content}${ink}`);
+    return result.filePath;
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_LIST, (_, noteId: string) => noteLinks.listByNote(noteId));
+  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_CREATE, (_, input: CreateNoteLinkInput) => noteLinks.create(input));
+  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_DELETE, (_, id: string) => noteLinks.delete(id));
+  ipcMain.handle(IPC_CHANNELS.NOTES_BACKLINKS, (_, targetType: string, targetId: string) =>
+    noteLinks.listBacklinks(targetType, targetId),
+  );
+  ipcMain.handle(IPC_CHANNELS.NOTES_STROKES_LIST, (_, noteId: string) => notes.listStrokes(noteId));
+  ipcMain.handle(IPC_CHANNELS.NOTES_STROKES_SAVE, (_, noteId: string, strokes: import('../shared/types.js').PageStroke[]) => {
+    notes.syncStrokes(noteId, strokes);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_LIST, (_, courseId?: string) => notebooks.list(courseId));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_GET, (_, id: string) => notebooks.getById(id));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_CREATE, (_, input: CreateNotebookInput) => notebooks.create(input));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_UPDATE, (_, id: string, title: string) => notebooks.updateTitle(id, title));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_DELETE, (_, id: string) => notebooks.delete(id));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES, (_, notebookId: string) => notebooks.listPages(notebookId));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, (_, notebookId: string, title?: string) => notebooks.addPage(notebookId, title));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, (_, id: string, input: { title?: string; content?: string }) =>
+    notebooks.updatePage(id, input),
+  );
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
+    notebooks.reorderPages(notebookId, pageIds);
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, (_, pageId: string) => notebooks.listStrokes(pageId));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, (_, pageId: string, strokes: import('../shared/types.js').PageStroke[]) => {
+    notebooks.syncStrokes(pageId, strokes);
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
+    const nb = notebooks.getById(id);
+    if (!nb) throw new Error('Notebook not found');
+    const pages = notebooks.listPages(id);
+    const md = [`# ${nb.title}`, '', ...pages.map(p => {
+      const strokes = notebooks.listStrokes(p.id);
+      const ink = strokes.length ? `\n\nHandwriting: ${strokes.length} strokes\n\n\`\`\`json\n${JSON.stringify(strokes)}\n\`\`\`` : '';
+      return `## ${p.title}\n\n${p.content}${ink}`;
+    })].join('\n');
+    const result = await dialog.showSaveDialog(mainWindow!, {
+      title: 'Export Notebook',
+      defaultPath: `${nb.title.replace(/[^\w-]+/g, '_')}.md`,
+      filters: [{ name: 'Markdown', extensions: ['md'] }],
+    });
+    if (result.canceled || !result.filePath) throw new Error('Cancelled');
+    fs.writeFileSync(result.filePath, md);
+    return result.filePath;
+  });
+
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_LIST, () => sessions.list());
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_ACTIVE, () => sessions.getActive());
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_START, (_, input: StartSessionInput) => sessions.start(input));
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_STOP, (_, id: string) => sessions.stop(id));
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_PAUSE, (_, id: string) => sessions.pause(id));
+  ipcMain.handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
 }
 
 app.whenReady().then(() => {

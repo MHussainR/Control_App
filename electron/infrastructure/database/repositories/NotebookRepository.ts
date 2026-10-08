@@ -1,0 +1,170 @@
+import type Database from 'better-sqlite3';
+import { v4 as uuidv4 } from 'uuid';
+import type { CreateNotebookInput, Notebook, NotebookPage, PageStroke } from '../../../../shared/types.js';
+import { asRow, type DbRow } from '../row.js';
+import type { AnnotationType } from '../../../../shared/types.js';
+
+export class NotebookRepository {
+  constructor(private db: Database.Database) {}
+
+  list(courseId?: string): Notebook[] {
+    const sql = courseId
+      ? `SELECT nb.*, c.name as course_name, (SELECT COUNT(*) FROM notebook_pages p WHERE p.notebook_id = nb.id) as page_count
+         FROM notebooks nb LEFT JOIN courses c ON c.id = nb.course_id WHERE nb.course_id = ? ORDER BY nb.updated_at DESC`
+      : `SELECT nb.*, c.name as course_name, (SELECT COUNT(*) FROM notebook_pages p WHERE p.notebook_id = nb.id) as page_count
+         FROM notebooks nb LEFT JOIN courses c ON c.id = nb.course_id ORDER BY nb.updated_at DESC`;
+    const rows = courseId ? this.db.prepare(sql).all(courseId) : this.db.prepare(sql).all();
+    return rows.map(r => this.mapNotebook(asRow(r)));
+  }
+
+  getById(id: string): Notebook | null {
+    const row = this.db.prepare(`
+      SELECT nb.*, c.name as course_name, (SELECT COUNT(*) FROM notebook_pages p WHERE p.notebook_id = nb.id) as page_count
+      FROM notebooks nb LEFT JOIN courses c ON c.id = nb.course_id WHERE nb.id = ?
+    `).get(id);
+    return row ? this.mapNotebook(asRow(row)) : null;
+  }
+
+  create(input: CreateNotebookInput): Notebook {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+    this.db.prepare(`INSERT INTO notebooks (id, title, course_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+      .run(id, input.title, input.course_id ?? null, now, now);
+    this.addPage(id, 'Page 1');
+    return this.getById(id)!;
+  }
+
+  updateTitle(id: string, title: string): Notebook {
+    const now = new Date().toISOString();
+    this.db.prepare('UPDATE notebooks SET title = ?, updated_at = ? WHERE id = ?').run(title, now, id);
+    return this.getById(id)!;
+  }
+
+  delete(id: string): void {
+    this.db.prepare('DELETE FROM notebooks WHERE id = ?').run(id);
+  }
+
+  listPages(notebookId: string): NotebookPage[] {
+    return this.db.prepare(
+      'SELECT * FROM notebook_pages WHERE notebook_id = ? ORDER BY page_index ASC',
+    ).all(notebookId).map(r => this.mapPage(asRow(r)));
+  }
+
+  getPage(id: string): NotebookPage | null {
+    const row = this.db.prepare('SELECT * FROM notebook_pages WHERE id = ?').get(id);
+    return row ? this.mapPage(asRow(row)) : null;
+  }
+
+  addPage(notebookId: string, title = 'Untitled page'): NotebookPage {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+    const max = this.db.prepare('SELECT COALESCE(MAX(page_index), -1) as m FROM notebook_pages WHERE notebook_id = ?').get(notebookId) as { m: number };
+    this.db.prepare(`
+      INSERT INTO notebook_pages (id, notebook_id, title, page_index, content, created_at, updated_at, page_size, background)
+      VALUES (?, ?, ?, ?, '', ?, ?, 'a4', 'blank')
+    `).run(id, notebookId, title, max.m + 1, now, now);
+    this.db.prepare('UPDATE notebooks SET updated_at = ? WHERE id = ?').run(now, notebookId);
+    return this.getPage(id)!;
+  }
+
+  updatePage(id: string, input: { title?: string; content?: string; page_size?: string; background?: string }): NotebookPage {
+    const existing = this.getPage(id);
+    if (!existing) throw new Error('Page not found');
+    const now = new Date().toISOString();
+    this.db.prepare('UPDATE notebook_pages SET title = ?, content = ?, page_size = ?, background = ?, updated_at = ? WHERE id = ?').run(
+      input.title ?? existing.title,
+      input.content !== undefined ? input.content : existing.content,
+      input.page_size ?? existing.page_size,
+      input.background ?? existing.background,
+      now,
+      id,
+    );
+    this.db.prepare('UPDATE notebooks SET updated_at = ? WHERE id = ?').run(now, existing.notebook_id);
+    return this.getPage(id)!;
+  }
+
+  deletePage(id: string): void {
+    this.db.prepare('DELETE FROM notebook_pages WHERE id = ?').run(id);
+  }
+
+  reorderPages(notebookId: string, pageIds: string[]): void {
+    const now = new Date().toISOString();
+    const tx = this.db.transaction(() => {
+      pageIds.forEach((id, index) => {
+        this.db.prepare('UPDATE notebook_pages SET page_index = ?, updated_at = ? WHERE id = ? AND notebook_id = ?')
+          .run(index, now, id, notebookId);
+      });
+      this.db.prepare('UPDATE notebooks SET updated_at = ? WHERE id = ?').run(now, notebookId);
+    });
+    tx();
+  }
+
+  listStrokes(pageId: string): PageStroke[] {
+    return this.db.prepare('SELECT * FROM page_strokes WHERE page_id = ? ORDER BY created_at ASC')
+      .all(pageId).map(r => this.mapStroke(asRow(r)));
+  }
+
+  syncStrokes(pageId: string, items: Omit<PageStroke, 'created_at' | 'updated_at'>[]): void {
+    const sync = this.db.transaction(() => {
+      const keep = new Set(items.map(i => i.id));
+      for (const existing of this.listStrokes(pageId)) {
+        if (!keep.has(existing.id)) this.db.prepare('DELETE FROM page_strokes WHERE id = ?').run(existing.id);
+      }
+      const now = new Date().toISOString();
+      for (const item of items) {
+        const found = this.db.prepare('SELECT id FROM page_strokes WHERE id = ?').get(item.id);
+        if (found) {
+          this.db.prepare(`UPDATE page_strokes SET type = ?, color = ?, width = ?, opacity = ?, data = ?, updated_at = ? WHERE id = ?`)
+            .run(item.type, item.color, item.width, item.opacity, item.data, now, item.id);
+        } else {
+          this.db.prepare(`
+            INSERT INTO page_strokes (id, page_id, type, color, width, opacity, data, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(item.id, pageId, item.type, item.color, item.width, item.opacity, item.data, now, now);
+        }
+      }
+    });
+    sync();
+  }
+
+  private mapNotebook(row: DbRow): Notebook {
+    return {
+      id: row.id as string,
+      title: row.title as string,
+      course_id: row.course_id as string | null,
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string,
+      course_name: (row.course_name as string | null) ?? null,
+      page_count: Number(row.page_count ?? 0),
+      is_favorite: Number(row.is_favorite ?? 0),
+    };
+  }
+
+  private mapPage(row: DbRow): NotebookPage {
+    return {
+      id: row.id as string,
+      notebook_id: row.notebook_id as string,
+      title: row.title as string,
+      page_index: row.page_index as number,
+      content: row.content as string,
+      page_size: (row.page_size as string | undefined) ?? 'a4',
+      background: (row.background as string | undefined) ?? 'blank',
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string,
+    };
+  }
+
+  private mapStroke(row: DbRow): PageStroke {
+    return {
+      id: row.id as string,
+      page_id: row.page_id as string,
+      type: row.type as AnnotationType,
+      color: row.color as string,
+      width: row.width as number,
+      opacity: row.opacity as number,
+      data: row.data as string,
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string,
+    };
+  }
+}

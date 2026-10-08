@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { CourseWithStats, TaskPriority, TaskStatus, TaskWithCourse } from '@shared/types';
+import { useNavigate } from 'react-router-dom';
+import type { CourseWithStats, DocumentWithCourse, Note, TaskPriority, TaskStatus, TaskWithCourse } from '@shared/types';
 import { Modal } from '../components/Modal';
 import { formatDate, priorityColor } from '../../utils/format';
+import { openDocument } from '../../utils/openDocument';
 
 const FILTERS = ['all', 'today', 'upcoming', 'overdue', 'completed'] as const;
 
 export function TasksPage() {
+  const navigate = useNavigate();
   const [tasks, setTasks] = useState<TaskWithCourse[]>([]);
   const [filter, setFilter] = useState<string>('all');
   const [showCreate, setShowCreate] = useState(false);
@@ -67,6 +70,20 @@ export function TasksPage() {
                 <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
                   {t.course_name ?? 'No course'}
                   {t.due_date && ` · Due ${formatDate(t.due_date)}`}
+                  {t.document_id && (
+                    <button className="btn btn-sm btn-secondary" style={{ marginLeft: 8 }} onClick={e => {
+                      e.stopPropagation();
+                      void openDocument(t.document_id!, navigate, t.page ?? undefined);
+                    }}>
+                      PDF{t.page ? ` p.${t.page}` : ''}
+                    </button>
+                  )}
+                  {t.note_id && (
+                    <button className="btn btn-sm btn-secondary" style={{ marginLeft: 8 }} onClick={e => {
+                      e.stopPropagation();
+                      navigate(`/notes/${t.note_id}`);
+                    }}>Note</button>
+                  )}
                 </div>
               </div>
               <button className="btn btn-danger btn-sm" onClick={() => deleteTask(t.id)}>Delete</button>
@@ -94,9 +111,18 @@ function TaskFormModal({ task, onClose, onSaved }: { task: TaskWithCourse | null
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? 'normal');
   const [status, setStatus] = useState<TaskStatus>(task?.status ?? 'todo');
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
+  const [docs, setDocs] = useState<DocumentWithCourse[]>([]);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [documentId, setDocumentId] = useState(task?.document_id ?? '');
+  const [noteId, setNoteId] = useState(task?.note_id ?? '');
+  const [page, setPage] = useState(task?.page ? String(task.page) : '');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { window.api.courses.list().then(setCourses); }, []);
+  useEffect(() => {
+    Promise.all([window.api.courses.list(), window.api.documents.list(), window.api.notes.list()]).then(([c, d, n]) => {
+      setCourses(c); setDocs(d); setNotes(n);
+    });
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,9 +130,15 @@ function TaskFormModal({ task, onClose, onSaved }: { task: TaskWithCourse | null
     setSaving(true);
     try {
       if (task) {
-        await window.api.tasks.update(task.id, { title, course_id: courseId || null, description, due_date: dueDate || null, priority, status });
+        await window.api.tasks.update(task.id, {
+          title, course_id: courseId || null, description, due_date: dueDate || null, priority, status,
+          document_id: documentId || null, note_id: noteId || null, page: page ? Number(page) : null,
+        });
       } else {
-        await window.api.tasks.create({ title, course_id: courseId || undefined, description, due_date: dueDate || undefined, priority });
+        await window.api.tasks.create({
+          title, course_id: courseId || undefined, description, due_date: dueDate || undefined, priority,
+          document_id: documentId || undefined, note_id: noteId || undefined, page: page ? Number(page) : undefined,
+        });
       }
       onSaved();
     } finally {
@@ -127,6 +159,24 @@ function TaskFormModal({ task, onClose, onSaved }: { task: TaskWithCourse | null
             <option value="">No course</option>
             {courses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Linked document</label>
+          <select className="form-select" value={documentId} onChange={e => setDocumentId(e.target.value)}>
+            <option value="">None</option>
+            {docs.map(d => <option key={d.id} value={d.id}>{d.filename}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">Linked note</label>
+          <select className="form-select" value={noteId} onChange={e => setNoteId(e.target.value)}>
+            <option value="">None</option>
+            {notes.map(n => <option key={n.id} value={n.id}>{n.title}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label">PDF page</label>
+          <input className="form-input" type="number" min={1} value={page} onChange={e => setPage(e.target.value)} placeholder="optional" />
         </div>
         <div className="form-group">
           <label className="form-label">Due Date</label>

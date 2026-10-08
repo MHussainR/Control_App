@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import type { CourseWithStats, DocumentWithCourse, TaskWithCourse, IndexProgress } from '@shared/types';
+import type { CourseWithStats, DocumentWithCourse, Note, Notebook, StudySession, TaskWithCourse, IndexProgress } from '@shared/types';
 import { CourseFormModal } from './CoursesPage';
 import { IndexProgressBanner } from '../components/IndexProgressBanner';
 import { formatDate, getFileIcon, shortenPath } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
+
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  if (m >= 60) return `${Math.floor(m / 60)}h ${m % 60}m`;
+  return `${m} min`;
+}
 
 export function CourseDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -14,17 +20,26 @@ export function CourseDetailPage() {
   const [tasks, setTasks] = useState<TaskWithCourse[]>([]);
   const [showEdit, setShowEdit] = useState(false);
   const [indexing, setIndexing] = useState<IndexProgress | null>(null);
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [notebooks, setNotebooks] = useState<Notebook[]>([]);
+  const [sessions, setSessions] = useState<StudySession[]>([]);
 
   const load = async () => {
     if (!id) return;
-    const [c, docs, allTasks] = await Promise.all([
+    const [c, docs, allTasks, courseNotes, nbs, allSessions] = await Promise.all([
       window.api.courses.get(id),
       window.api.documents.recentByCourse(id, 10),
       window.api.tasks.list(),
+      window.api.notes.list(id),
+      window.api.notebooks.list(id),
+      window.api.sessions.list(),
     ]);
     setCourse(c);
     setDocuments(docs);
     setTasks(allTasks.filter(t => t.course_id === id && t.status !== 'completed').slice(0, 5));
+    setNotes(courseNotes.slice(0, 6));
+    setNotebooks(nbs.slice(0, 6));
+    setSessions(allSessions.filter(s => s.course_id === id).slice(0, 6));
   };
 
   useEffect(() => { load(); }, [id]);
@@ -120,6 +135,58 @@ export function CourseDetailPage() {
             </div>
           ))
         )}
+      </section>
+
+      <section className="section">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="section-title">Notes</h2>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate(`/notes?course=${course.id}`)}>Open notes</button>
+        </div>
+        {notes.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No notes for this course yet.</p>
+        ) : notes.map(n => (
+          <div key={n.id} className="list-item" onClick={() => navigate(`/notes/${n.id}`)}>
+            <div>
+              <div>{n.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{n.type}</div>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="section">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="section-title">Notebooks</h2>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/notebooks')}>Open notebooks</button>
+        </div>
+        {notebooks.length === 0 ? (
+          <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>No notebooks for this course yet.</p>
+        ) : notebooks.map(n => (
+          <div key={n.id} className="list-item" onClick={() => navigate(`/notebooks/${n.id}`)}>
+            <div>
+              <div>{n.title}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{n.page_count ?? 0} pages</div>
+            </div>
+          </div>
+        ))}
+      </section>
+
+      <section className="section">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h2 className="section-title">Study time</h2>
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/study')}>Sessions</button>
+        </div>
+        <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+          {formatDuration(sessions.filter(s => s.ended_at).reduce((sum, s) => sum + s.duration_seconds, 0))} recorded
+        </p>
+        {sessions.map(s => (
+          <div key={s.id} className="list-item">
+            <div>
+              <div>{s.title ?? 'Study session'}</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{s.activity_type ?? 'Study'}</div>
+            </div>
+          </div>
+        ))}
       </section>
 
       <section className="section">

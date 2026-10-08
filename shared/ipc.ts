@@ -24,6 +24,17 @@ import type {
   Course,
   CourseWithStats,
   Tag,
+  Note,
+  Notebook,
+  NotebookPage,
+  NoteLink,
+  PageStroke,
+  StudySession,
+  CreateNoteInput,
+  UpdateNoteInput,
+  CreateNotebookInput,
+  CreateNoteLinkInput,
+  StartSessionInput,
 } from './types';
 
 // Re-export AnnotationInput from types - define inline for IPC
@@ -113,6 +124,40 @@ export const IPC_CHANNELS = {
 
   // App
   APP_GET_VERSION: 'app:getVersion',
+
+  NOTES_LIST: 'notes:list',
+  NOTES_GET: 'notes:get',
+  NOTES_CREATE: 'notes:create',
+  NOTES_UPDATE: 'notes:update',
+  NOTES_DELETE: 'notes:delete',
+  NOTES_EXPORT: 'notes:export',
+  NOTES_LINKS_LIST: 'notes:links:list',
+  NOTES_LINKS_CREATE: 'notes:links:create',
+  NOTES_LINKS_DELETE: 'notes:links:delete',
+  NOTES_BACKLINKS: 'notes:backlinks',
+  NOTES_STROKES_LIST: 'notes:strokes:list',
+  NOTES_STROKES_SAVE: 'notes:strokes:save',
+
+  NOTEBOOKS_LIST: 'notebooks:list',
+  NOTEBOOKS_GET: 'notebooks:get',
+  NOTEBOOKS_CREATE: 'notebooks:create',
+  NOTEBOOKS_UPDATE: 'notebooks:update',
+  NOTEBOOKS_DELETE: 'notebooks:delete',
+  NOTEBOOKS_PAGES: 'notebooks:pages',
+  NOTEBOOKS_PAGE_ADD: 'notebooks:page:add',
+  NOTEBOOKS_PAGE_UPDATE: 'notebooks:page:update',
+  NOTEBOOKS_PAGE_DELETE: 'notebooks:page:delete',
+  NOTEBOOKS_PAGES_REORDER: 'notebooks:pages:reorder',
+  NOTEBOOKS_STROKES_LIST: 'notebooks:strokes:list',
+  NOTEBOOKS_STROKES_SAVE: 'notebooks:strokes:save',
+  NOTEBOOKS_EXPORT: 'notebooks:export',
+
+  SESSIONS_LIST: 'sessions:list',
+  SESSIONS_ACTIVE: 'sessions:active',
+  SESSIONS_START: 'sessions:start',
+  SESSIONS_STOP: 'sessions:stop',
+  SESSIONS_PAUSE: 'sessions:pause',
+  SESSIONS_RESUME: 'sessions:resume',
 } as const;
 
 export interface IpcApi {
@@ -190,6 +235,43 @@ export interface IpcApi {
   };
   app: {
     getVersion: () => Promise<string>;
+  };
+  notes: {
+    list: (courseId?: string) => Promise<Note[]>;
+    get: (id: string) => Promise<Note | null>;
+    create: (input: CreateNoteInput) => Promise<Note>;
+    update: (id: string, input: UpdateNoteInput) => Promise<Note>;
+    delete: (id: string) => Promise<void>;
+    exportMarkdown: (id: string) => Promise<string>;
+    listLinks: (noteId: string) => Promise<NoteLink[]>;
+    createLink: (input: CreateNoteLinkInput) => Promise<NoteLink>;
+    deleteLink: (id: string) => Promise<void>;
+    backlinks: (targetType: string, targetId: string) => Promise<NoteLink[]>;
+    listStrokes: (noteId: string) => Promise<PageStroke[]>;
+    saveStrokes: (noteId: string, strokes: PageStroke[]) => Promise<void>;
+  };
+  notebooks: {
+    list: (courseId?: string) => Promise<Notebook[]>;
+    get: (id: string) => Promise<Notebook | null>;
+    create: (input: CreateNotebookInput) => Promise<Notebook>;
+    updateTitle: (id: string, title: string) => Promise<Notebook>;
+    delete: (id: string) => Promise<void>;
+    listPages: (notebookId: string) => Promise<NotebookPage[]>;
+    addPage: (notebookId: string, title?: string) => Promise<NotebookPage>;
+    updatePage: (id: string, input: { title?: string; content?: string; page_size?: string; background?: string }) => Promise<NotebookPage>;
+    deletePage: (id: string) => Promise<void>;
+    reorderPages: (notebookId: string, pageIds: string[]) => Promise<void>;
+    listStrokes: (pageId: string) => Promise<PageStroke[]>;
+    saveStrokes: (pageId: string, strokes: PageStroke[]) => Promise<void>;
+    exportMarkdown: (id: string) => Promise<string>;
+  };
+  sessions: {
+    list: () => Promise<StudySession[]>;
+    active: () => Promise<StudySession | null>;
+    start: (input: StartSessionInput) => Promise<StudySession>;
+    stop: (id: string) => Promise<StudySession>;
+    pause: (id: string) => Promise<StudySession>;
+    resume: (id: string) => Promise<StudySession>;
   };
 }
 

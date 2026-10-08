@@ -77,11 +77,12 @@ Structured JSON logs written to `userData/logs/masters-os-YYYY-MM-DD.log`.
 
 **Phase 2 (implemented):** Internal PDF reader, annotations, bookmarks, page notes, export, workspace restore.
 
-**Not yet implemented (Phase 3+):**
-- Handwritten notebooks / `.rnote` editor
-- LaTeX rendering
-- Python/MATLAB execution
+**Phase 3 (implemented):** Markdown notes with math, notebooks with handwriting pages, PDF links/backlinks, study sessions, search across notes.
+
+**Not yet implemented (Phase 4+):**
+- Control-system calculators / MATLAB / Python
 - AI features
+- Full `.rnote` editor (opens externally)
 
 ## Bulk course import
 

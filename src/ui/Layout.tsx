@@ -1,22 +1,50 @@
 import { useEffect, useState } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { NavSection } from '@shared/types';
+import { StudyBar } from './study/StudyBar';
 
 const NAV_ITEMS: { section: NavSection; path: string; icon: string; label: string }[] = [
   { section: 'dashboard', path: '/', icon: '⌂', label: 'Dashboard' },
   { section: 'courses', path: '/courses', icon: '📚', label: 'Courses' },
   { section: 'tasks', path: '/tasks', icon: '✓', label: 'Tasks' },
   { section: 'documents', path: '/documents', icon: '📄', label: 'Documents' },
+  { section: 'notes', path: '/notes', icon: '✎', label: 'Notes' },
+  { section: 'notebooks', path: '/notebooks', icon: '📓', label: 'Notebooks' },
+  { section: 'study', path: '/study', icon: '⏱', label: 'Study' },
   { section: 'settings', path: '/settings', icon: '⚙', label: 'Settings' },
 ];
 
 export function Layout() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
     window.api.settings.get().then(s => setCollapsed(s.sidebar_collapsed));
   }, []);
+
+  useEffect(() => {
+    const toNotes = () => navigate('/notes');
+    const toNotebooks = () => navigate('/notebooks');
+    const toggleStudy = async () => {
+      const active = await window.api.sessions.active();
+      if (active) {
+        if (active.is_paused) await window.api.sessions.resume(active.id);
+        else await window.api.sessions.stop(active.id);
+        navigate('/study');
+        return;
+      }
+      navigate('/study');
+    };
+    window.addEventListener('goto-notes', toNotes);
+    window.addEventListener('goto-notebooks', toNotebooks);
+    window.addEventListener('toggle-study-session', toggleStudy);
+    return () => {
+      window.removeEventListener('goto-notes', toNotes);
+      window.removeEventListener('goto-notebooks', toNotebooks);
+      window.removeEventListener('toggle-study-session', toggleStudy);
+    };
+  }, [navigate]);
 
   useEffect(() => {
     const section = NAV_ITEMS.find(n =>
@@ -65,6 +93,7 @@ export function Layout() {
         </nav>
       </aside>
       <main className="main-content">
+        <StudyBar />
         <Outlet />
       </main>
     </div>

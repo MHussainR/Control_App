@@ -1,7 +1,7 @@
 export type TaskStatus = 'todo' | 'in_progress' | 'completed' | 'cancelled';
 export type TaskPriority = 'low' | 'normal' | 'high' | 'urgent';
 export type Theme = 'dark' | 'light' | 'system';
-export type NavSection = 'dashboard' | 'courses' | 'tasks' | 'documents' | 'search' | 'settings';
+export type NavSection = 'dashboard' | 'courses' | 'tasks' | 'documents' | 'notes' | 'notebooks' | 'study' | 'search' | 'settings';
 
 export interface Course {
   id: string;
@@ -53,6 +53,9 @@ export interface Task {
   created_at: string;
   updated_at: string;
   completed_at: string | null;
+  document_id: string | null;
+  note_id: string | null;
+  page: number | null;
 }
 
 export interface TaskWithCourse extends Task {
@@ -109,7 +112,7 @@ export type PdfScrollMode = 'single' | 'continuous';
 
 export interface SearchResult {
   id: string;
-  type: 'document' | 'task' | 'course';
+  type: 'document' | 'task' | 'course' | 'note' | 'notebook';
   title: string;
   subtitle: string;
   path?: string;
@@ -163,6 +166,9 @@ export interface CreateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   due_date?: string;
+  document_id?: string;
+  note_id?: string;
+  page?: number;
 }
 
 export interface UpdateTaskInput {
@@ -172,6 +178,9 @@ export interface UpdateTaskInput {
   status?: TaskStatus;
   priority?: TaskPriority;
   due_date?: string | null;
+  document_id?: string | null;
+  note_id?: string | null;
+  page?: number | null;
 }
 
 export interface DocumentFilters {
@@ -189,6 +198,8 @@ export interface DashboardData {
   overdue_tasks: TaskWithCourse[];
   recent_documents: DocumentWithCourse[];
   pending_files: PendingFile[];
+  recent_notes: Note[];
+  active_session: StudySession | null;
 }
 
 export type AnnotationType = 'stroke' | 'highlighter' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
@@ -250,6 +261,9 @@ export interface ExportData {
   bookmarks: Bookmark[];
   page_notes: PageNote[];
   reading_states: DocumentReadingState[];
+  notes: Note[];
+  notebooks: Notebook[];
+  study_sessions: StudySession[];
 }
 
 export interface StrokePoint {
@@ -321,4 +335,121 @@ export function parseAnnotationData(raw: string): Record<string, unknown> {
     return rest;
   }
   return parsed;
+}
+
+export type NoteType = 'markdown' | 'handwritten' | 'mixed';
+export type NoteLinkTarget = 'document' | 'note' | 'task' | 'notebook';
+export type NoteEditorMode = 'edit' | 'preview' | 'split';
+
+export interface Note {
+  id: string;
+  title: string;
+  content: string;
+  course_id: string | null;
+  type: NoteType;
+  created_from: string | null;
+  created_at: string;
+  updated_at: string;
+  course_name?: string | null;
+  is_favorite?: number;
+}
+
+export interface Notebook {
+  id: string;
+  title: string;
+  course_id: string | null;
+  created_at: string;
+  updated_at: string;
+  course_name?: string | null;
+  page_count?: number;
+  is_favorite?: number;
+}
+
+export interface NotebookPage {
+  id: string;
+  notebook_id: string;
+  title: string;
+  page_index: number;
+  content: string;
+  page_size: string;
+  background: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PageStroke {
+  id: string;
+  page_id: string;
+  type: AnnotationType;
+  color: string;
+  width: number;
+  opacity: number;
+  data: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NoteLink {
+  id: string;
+  note_id: string;
+  target_type: NoteLinkTarget;
+  target_id: string;
+  page: number | null;
+  snippet: string | null;
+  created_at: string;
+}
+
+export interface StudySession {
+  id: string;
+  course_id: string | null;
+  document_id: string | null;
+  note_id: string | null;
+  notebook_id: string | null;
+  title: string | null;
+  started_at: string;
+  ended_at: string | null;
+  duration_seconds: number;
+  activity_type: string | null;
+  is_paused: number;
+  pause_started_at: string | null;
+  paused_seconds: number;
+  course_name?: string | null;
+}
+
+export interface CreateNoteInput {
+  title: string;
+  content?: string;
+  course_id?: string;
+  type?: NoteType;
+  created_from?: string;
+}
+
+export interface UpdateNoteInput {
+  title?: string;
+  content?: string;
+  course_id?: string | null;
+  type?: NoteType;
+  is_favorite?: number;
+}
+
+export interface CreateNotebookInput {
+  title: string;
+  course_id?: string;
+}
+
+export interface CreateNoteLinkInput {
+  note_id: string;
+  target_type: NoteLinkTarget;
+  target_id: string;
+  page?: number;
+  snippet?: string;
+}
+
+export interface StartSessionInput {
+  course_id?: string;
+  document_id?: string;
+  note_id?: string;
+  notebook_id?: string;
+  title?: string;
+  activity_type?: string;
 }

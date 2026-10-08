@@ -89,6 +89,43 @@ const api: IpcApi = {
   app: {
     getVersion: () => ipcRenderer.invoke(IPC_CHANNELS.APP_GET_VERSION),
   },
+  notes: {
+    list: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_LIST, courseId),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_GET, id),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_CREATE, input),
+    update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_UPDATE, id, input),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_DELETE, id),
+    exportMarkdown: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_EXPORT, id),
+    listLinks: (noteId) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_LINKS_LIST, noteId),
+    createLink: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_LINKS_CREATE, input),
+    deleteLink: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_LINKS_DELETE, id),
+    backlinks: (targetType, targetId) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_BACKLINKS, targetType, targetId),
+    listStrokes: (noteId) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_STROKES_LIST, noteId),
+    saveStrokes: (noteId, strokes) => ipcRenderer.invoke(IPC_CHANNELS.NOTES_STROKES_SAVE, noteId, strokes),
+  },
+  notebooks: {
+    list: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_LIST, courseId),
+    get: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_GET, id),
+    create: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_CREATE, input),
+    updateTitle: (id, title) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_UPDATE, id, title),
+    delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_DELETE, id),
+    listPages: (notebookId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGES, notebookId),
+    addPage: (notebookId, title) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, notebookId, title),
+    updatePage: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, id, input),
+    deletePage: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, id),
+    reorderPages: (notebookId, pageIds) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, notebookId, pageIds),
+    listStrokes: (pageId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, pageId),
+    saveStrokes: (pageId, strokes) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, pageId, strokes),
+    exportMarkdown: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_EXPORT, id),
+  },
+  sessions: {
+    list: () => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_LIST),
+    active: () => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_ACTIVE),
+    start: (input) => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_START, input),
+    stop: (id) => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_STOP, id),
+    pause: (id) => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_PAUSE, id),
+    resume: (id) => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_RESUME, id),
+  },
 };
 
 contextBridge.exposeInMainWorld('api', api);

@@ -2,6 +2,8 @@ import type { CourseRepository } from '../../infrastructure/database/repositorie
 import type { DocumentRepository } from '../../infrastructure/database/repositories/DocumentRepository.js';
 import type { TaskRepository } from '../../infrastructure/database/repositories/TaskRepository.js';
 import type { PendingFileRepository } from '../../infrastructure/database/repositories/PendingFileRepository.js';
+import type { NoteRepository } from '../../infrastructure/database/repositories/NoteRepository.js';
+import type { StudySessionRepository } from '../../infrastructure/database/repositories/StudySessionRepository.js';
 import type { DashboardData } from '../../../shared/types.js';
 
 export class DashboardService {
@@ -10,6 +12,8 @@ export class DashboardService {
     private documents: DocumentRepository,
     private tasks: TaskRepository,
     private pending: PendingFileRepository,
+    private notes: NoteRepository,
+    private sessions: StudySessionRepository,
   ) {}
 
   get(): DashboardData {
@@ -25,6 +29,8 @@ export class DashboardService {
       overdue_tasks: this.tasks.getOverdue(),
       recent_documents: this.documents.getRecent(8),
       pending_files: this.pending.list(),
+      recent_notes: this.notes.getRecent(6),
+      active_session: this.sessions.getActive(),
     };
   }
 }
