@@ -87,7 +87,7 @@ function initServices(): void {
   const backupDir = path.join(userDataPath, 'backups');
 
   initLogger(logDir);
-  logger.info('Starting Master\'s OS', { version: app.getVersion() });
+  logger.info('Starting ControlDesk', { version: app.getVersion() });
 
   db = new AppDatabase(dbPath);
   courses = new CourseRepository(db.connection);
