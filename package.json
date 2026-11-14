@@ -1,7 +1,7 @@
 {
   "name": "masters-os",
   "version": "0.1.0",
-  "description": "Control App — Linux desktop academic and engineering workspace for Control Systems Engineering",
+  "description": "ControlDesk — Linux desktop academic and engineering workspace for Control Systems Engineering",
   "main": "dist-electron/electron/main.js",
   "type": "module",
   "scripts": {
@@ -21,8 +21,8 @@
     "test:watch": "npm run rebuild:node && vitest"
   },
   "build": {
-    "appId": "com.controlapp.app",
-    "productName": "Control App",
+    "appId": "com.controldesk.app",
+    "productName": "ControlDesk",
     "directories": {
       "output": "release"
     },
@@ -33,8 +33,8 @@
       ],
       "category": "Education",
       "icon": "build/icon.png",
-      "executableName": "control-app",
-      "maintainer": "Control App <masters-os@local.dev>",
+      "executableName": "controldesk",
+      "maintainer": "ControlDesk <masters-os@local.dev>",
       "synopsis": "Academic workspace for Control Systems Engineering",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
@@ -92,7 +92,7 @@
     "wait-on": "^8.0.1"
   },
   "author": {
-    "name": "Control App",
+    "name": "ControlDesk",
     "email": "masters-os@local.dev"
   },
   "homepage": "https://github.com/MHussainR/Control_App",

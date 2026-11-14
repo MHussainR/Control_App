@@ -2,7 +2,7 @@
 
 ## Overview
 
-Control App uses a layered architecture separating UI, application services, domain logic, and infrastructure.
+ControlDesk uses a layered architecture separating UI, application services, domain logic, and infrastructure.
 
 ```
 ┌─────────────────────────────────────────┐

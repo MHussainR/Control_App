@@ -128,7 +128,7 @@ function createWindow(): void {
     y: appSettings.window_y ?? undefined,
     minWidth: 900,
     minHeight: 600,
-    title: "Control App",
+    title: "ControlDesk",
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -622,7 +622,7 @@ app.whenReady().then(() => {
     const message = err instanceof Error ? err.message : String(err);
     logger.error('Failed to start application', { error: message });
     dialog.showErrorBox(
-      "Control App — Startup Failed",
+      "ControlDesk — Startup Failed",
       `${message}\n\nIf this mentions NODE_MODULE_VERSION, run:\n  npm run rebuild:electron`,
     );
     app.quit();

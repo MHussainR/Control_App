@@ -1,4 +1,4 @@
--- Master's OS initial schema (Phase 1)
+-- ControlDesk initial schema (Phase 1)
 
 PRAGMA foreign_keys = ON;
 

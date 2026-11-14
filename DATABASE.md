@@ -1,6 +1,6 @@
 # Database Schema
 
-Control App uses SQLite with WAL mode and foreign-key enforcement.
+ControlDesk uses SQLite with WAL mode and foreign-key enforcement.
 
 **Location**: `~/.config/masters-os/masters-os.sqlite` (Electron userData path)
 
