@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { validateCourseCreate, validateCourseUpdate } from '../../../application/validation/inputValidation.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { Course, CourseWithStats, CreateCourseInput, UpdateCourseInput } from '../../../../shared/types.js';
 import { asRow, type DbRow } from '../row.js';
@@ -29,7 +30,8 @@ export class CourseRepository {
     return row ? this.mapWithStats(asRow(row)) : null;
   }
 
-  create(input: CreateCourseInput): Course {
+  create(rawInput: CreateCourseInput): Course {
+    const input = validateCourseCreate(rawInput);
     const id = uuidv4();
     const now = new Date().toISOString();
     this.db.prepare(`
@@ -50,7 +52,8 @@ export class CourseRepository {
     return this.getById(id)!;
   }
 
-  update(id: string, input: UpdateCourseInput): Course {
+  update(id: string, rawInput: UpdateCourseInput): Course {
+    const input = validateCourseUpdate(rawInput);
     const existing = this.getById(id);
     if (!existing) throw new Error(`Course not found: ${id}`);
 

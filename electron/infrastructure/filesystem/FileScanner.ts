@@ -1,6 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import { SUPPORTED_EXTENSIONS, MIME_TYPES } from '../../../shared/types.js';
+import { isBlockedCourseRoot } from '../security/validate.js';
+
+/** Safety valves so a pathological tree (huge mounts, symlink mazes) cannot hang the app. */
+export const MAX_SCANNED_DIRS = 50_000;
+export const MAX_SCANNED_FILES = 200_000;
 
 export interface ScannedFile {
   path: string;
@@ -13,6 +18,7 @@ export interface ScannedFile {
 
 export class FileScanner {
   private visited = new Set<string>();
+  private dirCount = 0;
 
   async scanDirectory(
     rootDir: string,
@@ -20,6 +26,7 @@ export class FileScanner {
     shouldCancel?: () => boolean,
   ): Promise<ScannedFile[]> {
     this.visited.clear();
+    this.dirCount = 0;
     const files: ScannedFile[] = [];
     const allPaths: string[] = [];
 
@@ -60,6 +67,8 @@ export class FileScanner {
 
   private collectPaths(dir: string, paths: string[], depth = 0): void {
     if (depth > 50) return; // Prevent runaway recursion
+    if (paths.length >= MAX_SCANNED_FILES || this.dirCount >= MAX_SCANNED_DIRS) return;
+    if (isBlockedCourseRoot(dir)) return;
 
     let realPath: string;
     try {
@@ -70,6 +79,7 @@ export class FileScanner {
 
     if (this.visited.has(realPath)) return;
     this.visited.add(realPath);
+    this.dirCount++;
 
     let entries: fs.Dirent[];
     try {
@@ -86,7 +96,7 @@ export class FileScanner {
           const linkTarget = fs.realpathSync(fullPath);
           const stat = fs.statSync(linkTarget);
           if (stat.isDirectory()) {
-            this.collectPaths(linkTarget, paths, depth + 1);
+            if (!isBlockedCourseRoot(linkTarget)) this.collectPaths(linkTarget, paths, depth + 1);
           } else if (stat.isFile()) {
             paths.push(linkTarget);
           }

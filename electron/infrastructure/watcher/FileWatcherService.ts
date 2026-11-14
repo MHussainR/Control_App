@@ -6,6 +6,7 @@ import type { CourseRepository } from '../database/repositories/CourseRepository
 import type { DocumentRepository } from '../database/repositories/DocumentRepository.js';
 import type { PendingFileRepository } from '../database/repositories/PendingFileRepository.js';
 import { FileScanner } from '../filesystem/FileScanner.js';
+import { isBlockedCourseRoot } from '../security/validate.js';
 import { logger } from '../logging/logger.js';
 import { IPC_CHANNELS } from '../../../shared/ipc.js';
 
@@ -45,7 +46,7 @@ export class FileWatcherService {
     const dirs: string[] = [];
 
     for (const course of courseList) {
-      if (course.root_directory && fs.existsSync(course.root_directory)) {
+      if (course.root_directory && !isBlockedCourseRoot(course.root_directory) && fs.existsSync(course.root_directory)) {
         dirs.push(course.root_directory);
         this.watchedDirs.set(course.root_directory, course.id);
       }
@@ -56,6 +57,8 @@ export class FileWatcherService {
     this.watcher = chokidar.watch(dirs, {
       ignored: /(^|[/\\])\../,
       persistent: true,
+      followSymlinks: false,
+      ignorePermissionErrors: true,
       ignoreInitial: true,
       depth: 99,
       awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 100 },

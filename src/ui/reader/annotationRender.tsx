@@ -2,7 +2,16 @@ import type { ReactNode } from 'react';
 import type { Annotation, ImageAnnotationData, ShapeData, StrokeData, TextAnnotationData } from '@shared/types';
 import { parseAnnotationData } from '@shared/types';
 
+/** Corrupt annotation data must never take down the whole UI. */
 export function renderAnnotationSvg(ann: Annotation, pageW: number, pageH: number, selected = false): ReactNode {
+  try {
+    return renderAnnotationSvgUnsafe(ann, pageW, pageH, selected);
+  } catch {
+    return null;
+  }
+}
+
+function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number, selected = false): ReactNode {
   const opacity = ann.opacity;
   const sw = ann.width;
   const selectedClass = selected ? ' annotation-selected' : '';
@@ -117,6 +126,14 @@ function arrowHead(x1: number, y1: number, x2: number, y2: number): string {
 }
 
 export function hitTestAnnotation(ann: Annotation, nx: number, ny: number, threshold = 0.02): boolean {
+  try {
+    return hitTestAnnotationUnsafe(ann, nx, ny, threshold);
+  } catch {
+    return false;
+  }
+}
+
+function hitTestAnnotationUnsafe(ann: Annotation, nx: number, ny: number, threshold: number): boolean {
   if (ann.type === 'stroke' || ann.type === 'highlighter') {
     const data = parseAnnotationData(ann.data) as StrokeData;
     return data.points.some(p => Math.hypot(p.x - nx, p.y - ny) < threshold);

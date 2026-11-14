@@ -1,20 +1,22 @@
 import type Database from 'better-sqlite3';
 import type { SearchResult } from '../../../shared/types.js';
+import { normalizeSearchQuery, toLikePattern } from '../validation/inputValidation.js';
 
 export class SearchService {
   constructor(private db: Database.Database) {}
 
-  query(q: string, limit = 50): SearchResult[] {
-    if (!q.trim()) return [];
+  query(rawQuery: string, limit = 50): SearchResult[] {
+    const q = normalizeSearchQuery(rawQuery);
+    if (!q) return [];
 
-    const pattern = `%${q.trim()}%`;
+    const pattern = toLikePattern(q);
     const results: SearchResult[] = [];
 
     const documents = this.db.prepare(`
       SELECT d.id, d.filename, d.path, c.name as course_name, c.id as course_id
       FROM documents d
       JOIN courses c ON c.id = d.course_id
-      WHERE d.filename LIKE ? OR d.path LIKE ? OR d.extension LIKE ?
+      WHERE d.filename LIKE ? ESCAPE '\\' OR d.path LIKE ? ESCAPE '\\' OR d.extension LIKE ? ESCAPE '\\'
       ORDER BY d.last_opened_at DESC NULLS LAST
       LIMIT ?
     `).all(pattern, pattern, pattern, limit) as Record<string, string>[];
@@ -34,7 +36,7 @@ export class SearchService {
       SELECT t.id, t.title, t.description, c.name as course_name, c.id as course_id
       FROM tasks t
       LEFT JOIN courses c ON c.id = t.course_id
-      WHERE t.title LIKE ? OR t.description LIKE ?
+      WHERE t.title LIKE ? ESCAPE '\\' OR t.description LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, pattern, limit) as Record<string, string | null>[];
 
@@ -51,7 +53,7 @@ export class SearchService {
     const courses = this.db.prepare(`
       SELECT id, name, code
       FROM courses
-      WHERE name LIKE ? OR code LIKE ? OR semester LIKE ?
+      WHERE name LIKE ? ESCAPE '\\' OR code LIKE ? ESCAPE '\\' OR semester LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, pattern, pattern, limit) as Record<string, string | null>[];
 
@@ -69,7 +71,7 @@ export class SearchService {
       SELECT n.id, n.title, n.content, c.name as course_name, c.id as course_id
       FROM notes n
       LEFT JOIN courses c ON c.id = n.course_id
-      WHERE n.title LIKE ? OR n.content LIKE ?
+      WHERE n.title LIKE ? ESCAPE '\\' OR n.content LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, pattern, limit) as Record<string, string | null>[];
 
@@ -87,7 +89,7 @@ export class SearchService {
       SELECT nb.id, nb.title, c.name as course_name, c.id as course_id
       FROM notebooks nb
       LEFT JOIN courses c ON c.id = nb.course_id
-      WHERE nb.title LIKE ?
+      WHERE nb.title LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, limit) as Record<string, string | null>[];
 
@@ -106,7 +108,7 @@ export class SearchService {
       FROM notebook_pages p
       JOIN notebooks nb ON nb.id = p.notebook_id
       LEFT JOIN courses c ON c.id = nb.course_id
-      WHERE p.title LIKE ? OR p.content LIKE ?
+      WHERE p.title LIKE ? ESCAPE '\\' OR p.content LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, pattern, limit) as Record<string, string | number | null>[];
 
@@ -125,7 +127,7 @@ export class SearchService {
       SELECT t.id, t.name, COUNT(dt.document_id) as doc_count
       FROM tags t
       LEFT JOIN document_tags dt ON dt.tag_id = t.id
-      WHERE t.name LIKE ?
+      WHERE t.name LIKE ? ESCAPE '\\'
       GROUP BY t.id
       LIMIT ?
     `).all(pattern, limit) as Record<string, string | number>[];
@@ -144,7 +146,7 @@ export class SearchService {
       FROM bookmarks b
       JOIN documents d ON d.id = b.document_id
       JOIN courses c ON c.id = d.course_id
-      WHERE b.title LIKE ?
+      WHERE b.title LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, limit) as Record<string, string | number>[];
 
@@ -164,7 +166,7 @@ export class SearchService {
       FROM page_notes pn
       JOIN documents d ON d.id = pn.document_id
       JOIN courses c ON c.id = d.course_id
-      WHERE pn.content LIKE ?
+      WHERE pn.content LIKE ? ESCAPE '\\'
       LIMIT ?
     `).all(pattern, limit) as Record<string, string | number | null>[];
 

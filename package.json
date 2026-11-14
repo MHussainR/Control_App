@@ -1,7 +1,7 @@
 {
   "name": "masters-os",
   "version": "0.1.0",
-  "description": "Control App \u2014 Linux desktop academic and engineering workspace for Control Systems Engineering",
+  "description": "Control App — Linux desktop academic and engineering workspace for Control Systems Engineering",
   "main": "dist-electron/electron/main.js",
   "type": "module",
   "scripts": {
@@ -66,6 +66,7 @@
   "dependencies": {
     "better-sqlite3": "^11.7.0",
     "chokidar": "^4.0.3",
+    "dompurify": "^3.2.6",
     "katex": "^0.19.0",
     "marked": "^18.1.0",
     "pdf-lib": "^1.17.1",

@@ -54,6 +54,14 @@ export function strokeInMarquee(stroke: PageStroke, marquee: NormRect): boolean 
 }
 
 export function translateStroke(stroke: PageStroke, dx: number, dy: number): PageStroke {
+  try {
+    return translateStrokeUnsafe(stroke, dx, dy);
+  } catch {
+    return stroke;
+  }
+}
+
+function translateStrokeUnsafe(stroke: PageStroke, dx: number, dy: number): PageStroke {
   const data = parseAnnotationData(stroke.data);
   if (stroke.type === 'stroke' || stroke.type === 'highlighter') {
     data.points = (data.points as StrokePoint[]).map(p => ({ ...p, x: p.x + dx, y: p.y + dy }));

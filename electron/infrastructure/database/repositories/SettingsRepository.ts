@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AppSettings, NavSection, Theme } from '../../../../shared/types.js';
+import { sanitizeSettingsPatch } from '../../../application/validation/inputValidation.js';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
@@ -49,7 +50,7 @@ export class SettingsRepository {
   }
 
   update(partial: Partial<AppSettings>): AppSettings {
-    const entries = Object.entries(partial) as [keyof AppSettings, unknown][];
+    const entries = Object.entries(sanitizeSettingsPatch(partial)) as [keyof AppSettings, unknown][];
     const stmt = this.db.prepare('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)');
 
     for (const [key, value] of entries) {

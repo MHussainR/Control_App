@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron';
+import { isBlockedCourseRoot } from '../../infrastructure/security/validate.js';
 import fs from 'fs';
 import type { CourseRepository } from '../../infrastructure/database/repositories/CourseRepository.js';
 import type { DocumentRepository } from '../../infrastructure/database/repositories/DocumentRepository.js';
@@ -52,6 +53,18 @@ export class IndexingService {
     }
 
     const rootDir = course.root_directory;
+    if (isBlockedCourseRoot(rootDir)) {
+      this.emitProgress({
+        course_id: courseId,
+        course_name: course.name,
+        current: 0,
+        total: 0,
+        current_file: '',
+        status: 'error',
+        error: 'This folder is a system location and cannot be indexed',
+      });
+      return;
+    }
     if (!fs.existsSync(rootDir)) {
       this.emitProgress({
         course_id: courseId,

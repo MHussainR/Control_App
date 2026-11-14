@@ -77,3 +77,15 @@ Defined in `shared/ipc.ts`. All renderer ↔ main communication uses typed chann
 2. Add handler in `electron/main.ts`
 3. Expose in `electron/preload.ts`
 4. Add to `IpcApi` interface
+
+## Security Model
+
+- The renderer is sandboxed (`sandbox: true`, `contextIsolation`, no Node access) and talks to the main process only through the typed IPC bridge.
+- Every IPC call is rejected unless it comes from the app's own page (`isTrustedSender` in `electron/main.ts`), and low-level errors are mapped to user-safe messages.
+- Markdown is sanitized with DOMPurify before it reaches the DOM; the packaged build ships a strict Content-Security-Policy.
+- File access is allowlisted: PDFs outside registered courses can only be read after the user picks them in a native dialog; notebook asset IDs, names and extensions are validated and confined to the assets folder.
+- External links open in the OS browser only for `http`, `https` and `mailto`; the window can never navigate away from the app.
+- Course folders cannot be system locations (`/`, `/proc`, `/sys`, `/dev`, `/etc`, …), and the scanner has hard limits and ignores symlink loops.
+- Routing uses `HashRouter` so the packaged app works from `file://`.
+
+Security regression tests live in `tests/security.test.ts`.

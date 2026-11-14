@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { v4 as uuidv4 } from 'uuid';
 import type { CreateTaskInput, Task, TaskWithCourse, UpdateTaskInput } from '../../../../shared/types.js';
+import { validateTaskCreate, validateTaskUpdate } from '../../../application/validation/inputValidation.js';
 import { asRow, type DbRow } from '../row.js';
 
 export class TaskRepository {
@@ -53,7 +54,8 @@ export class TaskRepository {
     return row ? this.mapWithCourse(asRow(row)) : null;
   }
 
-  create(input: CreateTaskInput): Task {
+  create(rawInput: CreateTaskInput): Task {
+    const input = validateTaskCreate(rawInput);
     const id = uuidv4();
     const now = new Date().toISOString();
     this.db.prepare(`
@@ -76,7 +78,8 @@ export class TaskRepository {
     return this.getById(id)!;
   }
 
-  update(id: string, input: UpdateTaskInput): Task {
+  update(id: string, rawInput: UpdateTaskInput): Task {
+    const input = validateTaskUpdate(rawInput);
     const existing = this.getById(id);
     if (!existing) throw new Error(`Task not found: ${id}`);
 

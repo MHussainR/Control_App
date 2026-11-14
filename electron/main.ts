@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, shell, protocol, net } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, shell, protocol, net, session, type IpcMainInvokeEvent } from 'electron';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { AppDatabase } from './infrastructure/database/Database.js';
@@ -28,6 +28,7 @@ import { FileWatcherService } from './infrastructure/watcher/FileWatcherService.
 import { initLogger, logger } from './infrastructure/logging/logger.js';
 import { expandPath } from './infrastructure/filesystem/pathUtils.js';
 import fs from 'fs';
+import { assertSafeId, friendlyError, isBlockedCourseRoot, isSafeExternalUrl } from './infrastructure/security/validate.js';
 import { IPC_CHANNELS } from '../shared/ipc.js';
 import type { AppSettings, CreateCourseInput, CreateNoteInput, CreateNoteLinkInput, CreateNotebookInput, CreateTaskInput, DocumentFilters, DocumentReadingState, PdfNotebookImportFinalizeInput, StartSessionInput, UpdateCourseInput, UpdateNoteInput, UpdateTaskInput } from '../shared/types.js';
 import type { AnnotationSaveInput } from '../shared/ipc.js';
@@ -132,7 +133,10 @@ function createWindow(): void {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
     },
   });
 
@@ -160,13 +164,58 @@ function createWindow(): void {
   });
 }
 
+/** Only pages loaded from this app itself may call IPC (not remote content or injected frames). */
+const APP_FILE_PREFIX = pathToFileURL(path.join(__dirname, '../../dist')).href;
+const DEV_ORIGIN = 'http://localhost:5173';
+
+function isTrustedUrl(url: string): boolean {
+  return isDev ? url.startsWith(DEV_ORIGIN) : url.startsWith(APP_FILE_PREFIX);
+}
+
+function isTrustedSender(event: IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url ?? event.sender.getURL();
+  return isTrustedUrl(url);
+}
+
+/** Files the user picked through a native dialog this run; the only arbitrary paths the renderer may read. */
+const userSelectedPdfPaths = new Set<string>();
+
+function validateCourseRoot(raw: string): string {
+  const dir = expandPath(raw);
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(dir);
+  } catch {
+    throw new Error(`Folder not found: ${dir}`);
+  }
+  if (!stat.isDirectory()) throw new Error('The selected path is not a folder.');
+  if (isBlockedCourseRoot(dir)) throw new Error('System folders cannot be used as a course folder.');
+  return dir;
+}
+
+type IpcHandler = (event: IpcMainInvokeEvent, ...args: any[]) => unknown;
+
+function handle(channel: string, fn: IpcHandler): void {
+  ipcMain.handle(channel, async (event, ...args) => {
+    if (!isTrustedSender(event)) {
+      logger.error('Rejected IPC from untrusted sender', { channel, url: event.senderFrame?.url });
+      throw new Error('Request not allowed');
+    }
+    try {
+      return await fn(event, ...args);
+    } catch (err) {
+      throw friendlyError(err);
+    }
+  });
+}
+
 function registerIpcHandlers(): void {
-  ipcMain.handle(IPC_CHANNELS.COURSES_LIST, () => courses.list());
-  ipcMain.handle(IPC_CHANNELS.COURSES_GET, (_, id: string) => courses.getById(id));
-  ipcMain.handle(IPC_CHANNELS.COURSES_CREATE, async (_, input: CreateCourseInput) => {
+  handle(IPC_CHANNELS.COURSES_LIST, () => courses.list());
+  handle(IPC_CHANNELS.COURSES_GET, (_, id: string) => courses.getById(id));
+  handle(IPC_CHANNELS.COURSES_CREATE, async (_, input: CreateCourseInput) => {
     const resolved = {
       ...input,
-      root_directory: input.root_directory ? expandPath(input.root_directory) : undefined,
+      root_directory: input.root_directory ? validateCourseRoot(input.root_directory) : undefined,
     };
     const course = courses.create(resolved);
     if (resolved.root_directory) {
@@ -174,11 +223,11 @@ function registerIpcHandlers(): void {
     }
     return course;
   });
-  ipcMain.handle(IPC_CHANNELS.COURSES_UPDATE, async (_, id: string, input: UpdateCourseInput) => {
+  handle(IPC_CHANNELS.COURSES_UPDATE, async (_, id: string, input: UpdateCourseInput) => {
     const resolved = {
       ...input,
       root_directory: input.root_directory !== undefined
-        ? (input.root_directory ? expandPath(input.root_directory) : null)
+        ? (input.root_directory ? validateCourseRoot(input.root_directory) : null)
         : undefined,
     };
     const course = courses.update(id, resolved);
@@ -187,46 +236,46 @@ function registerIpcHandlers(): void {
     }
     return course;
   });
-  ipcMain.handle(IPC_CHANNELS.COURSES_DELETE, (_, id: string) => {
+  handle(IPC_CHANNELS.COURSES_DELETE, (_, id: string) => {
     const result = courses.delete(id);
     fileWatcher.refresh();
     return result;
   });
-  ipcMain.handle(IPC_CHANNELS.COURSES_RESCAN, async (_, id: string) => {
+  handle(IPC_CHANNELS.COURSES_RESCAN, async (_, id: string) => {
     await indexing.indexCourse(id);
   });
-  ipcMain.handle(IPC_CHANNELS.COURSES_SELECT_DIRECTORY, async () => {
+  handle(IPC_CHANNELS.COURSES_SELECT_DIRECTORY, async () => {
     const result = await dialog.showOpenDialog(mainWindow!, {
       properties: ['openDirectory'],
       title: 'Select Course Directory',
     });
     return result.canceled ? null : result.filePaths[0];
   });
-  ipcMain.handle(IPC_CHANNELS.COURSES_IMPORT_FROM_PARENT, async (_, parentDir?: string) => {
-    let dir = parentDir ? expandPath(parentDir) : undefined;
+  handle(IPC_CHANNELS.COURSES_IMPORT_FROM_PARENT, async (_, parentDir?: string) => {
+    let dir = parentDir ? validateCourseRoot(parentDir) : undefined;
     if (!dir) {
       const result = await dialog.showOpenDialog(mainWindow!, {
         properties: ['openDirectory'],
         title: 'Select Parent Folder (subfolders become courses)',
       });
       if (result.canceled || !result.filePaths[0]) return { created: [], skipped: [] };
-      dir = result.filePaths[0];
+      dir = validateCourseRoot(result.filePaths[0]);
     }
     const result = courseImport.importFromParent(dir);
     fileWatcher.refresh();
     return result;
   });
 
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LIST, (_, filters?: DocumentFilters) => documents.list(filters));
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_GET, (_, id: string) => documents.getById(id));
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN, async (_, id: string) => documentOpener.open(id));
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN_EXTERNAL, async (_, id: string) => documentOpener.openExternal(id));
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, async (_, courseId: string) => {
+  handle(IPC_CHANNELS.DOCUMENTS_LIST, (_, filters?: DocumentFilters) => documents.list(filters));
+  handle(IPC_CHANNELS.DOCUMENTS_GET, (_, id: string) => documents.getById(id));
+  handle(IPC_CHANNELS.DOCUMENTS_OPEN, async (_, id: string) => documentOpener.open(id));
+  handle(IPC_CHANNELS.DOCUMENTS_OPEN_EXTERNAL, async (_, id: string) => documentOpener.openExternal(id));
+  handle(IPC_CHANNELS.DOCUMENTS_OPEN_DIRECTORY, async (_, courseId: string) => {
     const course = courses.getById(courseId);
     if (!course?.root_directory) throw new Error('No directory registered');
     await documentOpener.openDirectory(course.root_directory);
   });
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_LOCATE, async (_, id: string) => {
+  handle(IPC_CHANNELS.DOCUMENTS_LOCATE, async (_, id: string) => {
     const doc = documents.getById(id);
     if (!doc) throw new Error('Document not found');
 
@@ -243,29 +292,39 @@ function registerIpcHandlers(): void {
       modified_at: stat.mtime.toISOString(),
     });
   });
-  ipcMain.handle(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, (_, courseId: string, limit = 5) =>
+  handle(IPC_CHANNELS.DOCUMENTS_RECENT_BY_COURSE, (_, courseId: string, limit = 5) =>
     documents.getRecentByCourse(courseId, limit),
   );
 
-  ipcMain.handle(IPC_CHANNELS.PDF_LOAD, (_, documentId: string) => {
+  handle(IPC_CHANNELS.PDF_LOAD, (_, documentId: string) => {
     const doc = documents.getById(documentId);
     if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
       throw new Error('PDF not available');
     }
     return fs.readFileSync(doc.path);
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_LOAD_FILE, (_, filePath: string) => {
-    if (!fs.existsSync(filePath)) throw new Error('File not found');
-    return fs.readFileSync(filePath);
+  handle(IPC_CHANNELS.PDF_LOAD_FILE, (_, filePath: string) => {
+    if (typeof filePath !== 'string') throw new Error('Invalid file');
+    let real: string;
+    try {
+      real = fs.realpathSync(filePath);
+    } catch {
+      throw new Error('File not found');
+    }
+    // Only files the user chose in the native dialog may be read this way.
+    if (!userSelectedPdfPaths.has(real) || path.extname(real).toLowerCase() !== '.pdf') {
+      throw new Error('This file was not selected by you.');
+    }
+    return fs.readFileSync(real);
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_GET_URL, (_, documentId: string) => {
+  handle(IPC_CHANNELS.PDF_GET_URL, (_, documentId: string) => {
     const doc = documents.getById(documentId);
     if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
       throw new Error('PDF not available');
     }
     return `mastersos://pdf/${encodeURIComponent(documentId)}`;
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_DOCUMENT_INFO, (_, documentId: string) => {
+  handle(IPC_CHANNELS.PDF_DOCUMENT_INFO, (_, documentId: string) => {
     const doc = documents.getById(documentId);
     if (!doc) throw new Error('Document not found');
     const course = courses.getById(doc.course_id);
@@ -291,7 +350,7 @@ function registerIpcHandlers(): void {
       task_count: courseTasks.filter(t => t.status !== 'completed').length,
     };
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_WORKSPACE_GET, () => {
+  handle(IPC_CHANNELS.PDF_WORKSPACE_GET, () => {
     const raw = settings.get().pdf_workspace;
     if (!raw) return null;
     try {
@@ -300,36 +359,36 @@ function registerIpcHandlers(): void {
       return null;
     }
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_WORKSPACE_SAVE, (_, state: import('../shared/types.js').PdfWorkspaceState) => {
+  handle(IPC_CHANNELS.PDF_WORKSPACE_SAVE, (_, state: import('../shared/types.js').PdfWorkspaceState) => {
     settings.update({ pdf_workspace: JSON.stringify(state) });
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_READING_STATE_GET, (_, documentId: string) =>
+  handle(IPC_CHANNELS.PDF_READING_STATE_GET, (_, documentId: string) =>
     readingState.get(documentId),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_READING_STATE_SAVE, (_, state: Omit<DocumentReadingState, 'updated_at'>) =>
+  handle(IPC_CHANNELS.PDF_READING_STATE_SAVE, (_, state: Omit<DocumentReadingState, 'updated_at'>) =>
     readingState.upsert(state),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, (_, documentId: string) =>
+  handle(IPC_CHANNELS.PDF_ANNOTATIONS_LIST, (_, documentId: string) =>
     annotations.listByDocument(documentId),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, (_, documentId: string, items: AnnotationSaveInput[]) => {
+  handle(IPC_CHANNELS.PDF_ANNOTATIONS_SAVE, (_, documentId: string, items: AnnotationSaveInput[]) => {
     annotations.syncDocument(documentId, items);
   });
-  ipcMain.handle(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, (_, id: string) => annotations.delete(id));
-  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_LIST, (_, documentId: string) =>
+  handle(IPC_CHANNELS.PDF_ANNOTATIONS_DELETE, (_, id: string) => annotations.delete(id));
+  handle(IPC_CHANNELS.PDF_BOOKMARKS_LIST, (_, documentId: string) =>
     bookmarks.listByDocument(documentId),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_CREATE, (_, documentId: string, page: number, title: string, note?: string) =>
+  handle(IPC_CHANNELS.PDF_BOOKMARKS_CREATE, (_, documentId: string, page: number, title: string, note?: string) =>
     bookmarks.create(documentId, page, title, note),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_BOOKMARKS_DELETE, (_, id: string) => bookmarks.delete(id));
-  ipcMain.handle(IPC_CHANNELS.PDF_PAGE_NOTE_GET, (_, documentId: string, page: number) =>
+  handle(IPC_CHANNELS.PDF_BOOKMARKS_DELETE, (_, id: string) => bookmarks.delete(id));
+  handle(IPC_CHANNELS.PDF_PAGE_NOTE_GET, (_, documentId: string, page: number) =>
     pageNotes.get(documentId, page),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_PAGE_NOTE_SAVE, (_, documentId: string, page: number, content: string) =>
+  handle(IPC_CHANNELS.PDF_PAGE_NOTE_SAVE, (_, documentId: string, page: number, content: string) =>
     pageNotes.upsert(documentId, page, content),
   );
-  ipcMain.handle(IPC_CHANNELS.PDF_EXPORT, async (_, documentId: string) => {
+  handle(IPC_CHANNELS.PDF_EXPORT, async (_, documentId: string) => {
     const doc = documents.getById(documentId);
     const defaultName = doc
       ? `${path.basename(doc.path, path.extname(doc.path))}_annotated.pdf`
@@ -343,25 +402,25 @@ function registerIpcHandlers(): void {
     return pdfExport.exportAnnotated(documentId, result.filePath);
   });
 
-  ipcMain.handle(IPC_CHANNELS.TASKS_LIST, (_, filter?: string) => tasks.list(filter));
-  ipcMain.handle(IPC_CHANNELS.TASKS_CREATE, (_, input: CreateTaskInput) => tasks.create(input));
-  ipcMain.handle(IPC_CHANNELS.TASKS_UPDATE, (_, id: string, input: UpdateTaskInput) => tasks.update(id, input));
-  ipcMain.handle(IPC_CHANNELS.TASKS_DELETE, (_, id: string) => tasks.delete(id));
-  ipcMain.handle(IPC_CHANNELS.TASKS_COMPLETE, (_, id: string) => tasks.update(id, { status: 'completed' }));
+  handle(IPC_CHANNELS.TASKS_LIST, (_, filter?: string) => tasks.list(filter));
+  handle(IPC_CHANNELS.TASKS_CREATE, (_, input: CreateTaskInput) => tasks.create(input));
+  handle(IPC_CHANNELS.TASKS_UPDATE, (_, id: string, input: UpdateTaskInput) => tasks.update(id, input));
+  handle(IPC_CHANNELS.TASKS_DELETE, (_, id: string) => tasks.delete(id));
+  handle(IPC_CHANNELS.TASKS_COMPLETE, (_, id: string) => tasks.update(id, { status: 'completed' }));
 
-  ipcMain.handle(IPC_CHANNELS.SEARCH_QUERY, (_, q: string) => search.query(q));
+  handle(IPC_CHANNELS.SEARCH_QUERY, (_, q: string) => search.query(q));
 
-  ipcMain.handle(IPC_CHANNELS.DASHBOARD_GET, () => dashboard.get());
+  handle(IPC_CHANNELS.DASHBOARD_GET, () => dashboard.get());
 
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_GET, () => settings.get());
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_UPDATE, (_, partial: Partial<AppSettings>) => settings.update(partial));
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_BACKUP, () => backup.backup());
-  ipcMain.handle(IPC_CHANNELS.SETTINGS_EXPORT, () => backup.export());
+  handle(IPC_CHANNELS.SETTINGS_GET, () => settings.get());
+  handle(IPC_CHANNELS.SETTINGS_UPDATE, (_, partial: Partial<AppSettings>) => settings.update(partial));
+  handle(IPC_CHANNELS.SETTINGS_BACKUP, () => backup.backup());
+  handle(IPC_CHANNELS.SETTINGS_EXPORT, () => backup.export());
 
-  ipcMain.handle(IPC_CHANNELS.INDEX_CANCEL, (_, courseId: string) => indexing.cancel(courseId));
+  handle(IPC_CHANNELS.INDEX_CANCEL, (_, courseId: string) => indexing.cancel(courseId));
 
-  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_LIST, () => pending.list());
-  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_ADD, async (_, id: string) => {
+  handle(IPC_CHANNELS.PENDING_FILES_LIST, () => pending.list());
+  handle(IPC_CHANNELS.PENDING_FILES_ADD, async (_, id: string) => {
     const pf = pending.list().find(p => p.id === id);
     if (!pf) return;
 
@@ -381,23 +440,23 @@ function registerIpcHandlers(): void {
       throw new Error(`Unable to index file: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   });
-  ipcMain.handle(IPC_CHANNELS.PENDING_FILES_IGNORE, (_, id: string) => pending.remove(id));
+  handle(IPC_CHANNELS.PENDING_FILES_IGNORE, (_, id: string) => pending.remove(id));
 
-  ipcMain.handle(IPC_CHANNELS.TAGS_LIST, () => tags.list());
-  ipcMain.handle(IPC_CHANNELS.TAGS_CREATE, (_, name: string, color?: string) => tags.create(name, color));
-  ipcMain.handle(IPC_CHANNELS.TAGS_LIST_FOR_DOCUMENT, (_, documentId: string) => tags.listForDocument(documentId));
-  ipcMain.handle(IPC_CHANNELS.TAGS_SET_FOR_DOCUMENT, (_, documentId: string, tagIds: string[]) => {
+  handle(IPC_CHANNELS.TAGS_LIST, () => tags.list());
+  handle(IPC_CHANNELS.TAGS_CREATE, (_, name: string, color?: string) => tags.create(name, color));
+  handle(IPC_CHANNELS.TAGS_LIST_FOR_DOCUMENT, (_, documentId: string) => tags.listForDocument(documentId));
+  handle(IPC_CHANNELS.TAGS_SET_FOR_DOCUMENT, (_, documentId: string, tagIds: string[]) => {
     tags.setForDocument(documentId, tagIds);
   });
 
-  ipcMain.handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
+  handle(IPC_CHANNELS.APP_GET_VERSION, () => app.getVersion());
 
-  ipcMain.handle(IPC_CHANNELS.NOTES_LIST, (_, courseId?: string) => notes.list(courseId));
-  ipcMain.handle(IPC_CHANNELS.NOTES_GET, (_, id: string) => notes.getById(id));
-  ipcMain.handle(IPC_CHANNELS.NOTES_CREATE, (_, input: CreateNoteInput) => notes.create(input));
-  ipcMain.handle(IPC_CHANNELS.NOTES_UPDATE, (_, id: string, input: UpdateNoteInput) => notes.update(id, input));
-  ipcMain.handle(IPC_CHANNELS.NOTES_DELETE, (_, id: string) => notes.delete(id));
-  ipcMain.handle(IPC_CHANNELS.NOTES_EXPORT, async (_, id: string) => {
+  handle(IPC_CHANNELS.NOTES_LIST, (_, courseId?: string) => notes.list(courseId));
+  handle(IPC_CHANNELS.NOTES_GET, (_, id: string) => notes.getById(id));
+  handle(IPC_CHANNELS.NOTES_CREATE, (_, input: CreateNoteInput) => notes.create(input));
+  handle(IPC_CHANNELS.NOTES_UPDATE, (_, id: string, input: UpdateNoteInput) => notes.update(id, input));
+  handle(IPC_CHANNELS.NOTES_DELETE, (_, id: string) => notes.delete(id));
+  handle(IPC_CHANNELS.NOTES_EXPORT, async (_, id: string) => {
     const note = notes.getById(id);
     if (!note) throw new Error('Note not found');
     const result = await dialog.showSaveDialog(mainWindow!, {
@@ -413,32 +472,32 @@ function registerIpcHandlers(): void {
     fs.writeFileSync(result.filePath, `# ${note.title}\n\n${note.content}${ink}`);
     return result.filePath;
   });
-  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_LIST, (_, noteId: string) => noteLinks.listByNote(noteId));
-  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_CREATE, (_, input: CreateNoteLinkInput) => noteLinks.create(input));
-  ipcMain.handle(IPC_CHANNELS.NOTES_LINKS_DELETE, (_, id: string) => noteLinks.delete(id));
-  ipcMain.handle(IPC_CHANNELS.NOTES_BACKLINKS, (_, targetType: string, targetId: string) =>
+  handle(IPC_CHANNELS.NOTES_LINKS_LIST, (_, noteId: string) => noteLinks.listByNote(noteId));
+  handle(IPC_CHANNELS.NOTES_LINKS_CREATE, (_, input: CreateNoteLinkInput) => noteLinks.create(input));
+  handle(IPC_CHANNELS.NOTES_LINKS_DELETE, (_, id: string) => noteLinks.delete(id));
+  handle(IPC_CHANNELS.NOTES_BACKLINKS, (_, targetType: string, targetId: string) =>
     noteLinks.listBacklinks(targetType, targetId),
   );
-  ipcMain.handle(IPC_CHANNELS.NOTES_STROKES_LIST, (_, noteId: string) => notes.listStrokes(noteId));
-  ipcMain.handle(IPC_CHANNELS.NOTES_STROKES_SAVE, (_, noteId: string, strokes: import('../shared/types.js').PageStroke[]) => {
+  handle(IPC_CHANNELS.NOTES_STROKES_LIST, (_, noteId: string) => notes.listStrokes(noteId));
+  handle(IPC_CHANNELS.NOTES_STROKES_SAVE, (_, noteId: string, strokes: import('../shared/types.js').PageStroke[]) => {
     notes.syncStrokes(noteId, strokes);
   });
 
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_LIST, (_, courseId?: string) => notebooks.list(courseId));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_GET, (_, id: string) => notebooks.getById(id));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_CREATE, (_, input: CreateNotebookInput) => notebooks.create(input));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_UPDATE, (_, id: string, input: {
+  handle(IPC_CHANNELS.NOTEBOOKS_LIST, (_, courseId?: string) => notebooks.list(courseId));
+  handle(IPC_CHANNELS.NOTEBOOKS_GET, (_, id: string) => notebooks.getById(id));
+  handle(IPC_CHANNELS.NOTEBOOKS_CREATE, (_, input: CreateNotebookInput) => notebooks.create(input));
+  handle(IPC_CHANNELS.NOTEBOOKS_UPDATE, (_, id: string, input: {
     title?: string;
     course_id?: string | null;
     source_document_id?: string | null;
   }) => notebooks.update(id, input));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_DELETE, (_, id: string) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_DELETE, (_, id: string) => {
     notebooks.delete(id);
     notebookAssets.deleteNotebookAssets(id);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES, (_, notebookId: string) => notebooks.listPages(notebookId));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, (_, notebookId: string, title?: string) => notebooks.addPage(notebookId, title));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, (_, id: string, input: {
+  handle(IPC_CHANNELS.NOTEBOOKS_PAGES, (_, notebookId: string) => notebooks.listPages(notebookId));
+  handle(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, (_, notebookId: string, title?: string) => notebooks.addPage(notebookId, title));
+  handle(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, (_, id: string, input: {
     title?: string;
     content?: string;
     page_size?: string;
@@ -446,15 +505,15 @@ function registerIpcHandlers(): void {
     canvas_height?: number;
     scroll_offset_y?: number;
   }) => notebooks.updatePage(id, input));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
+  handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
     notebooks.reorderPages(notebookId, pageIds);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, (_, pageId: string) => notebooks.listStrokes(pageId));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, (_, pageId: string, strokes: import('../shared/types.js').PageStroke[]) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, (_, pageId: string) => notebooks.listStrokes(pageId));
+  handle(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, (_, pageId: string, strokes: import('../shared/types.js').PageStroke[]) => {
     notebooks.syncStrokes(pageId, strokes);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE, (_, documentId: string) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE, (_, documentId: string) => {
     const doc = documents.getById(documentId);
     if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
       throw new Error('PDF not available');
@@ -466,7 +525,7 @@ function registerIpcHandlers(): void {
     notebooks.preparePdfImport(nb.id, page.id, documentId, title);
     return { notebookId: nb.id, pageId: page.id, title };
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_FILE, async () => {
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_FILE, async () => {
     const result = await dialog.showOpenDialog(mainWindow!, {
       title: 'Import PDF as Notebook',
       properties: ['openFile'],
@@ -474,6 +533,7 @@ function registerIpcHandlers(): void {
     });
     if (result.canceled || !result.filePaths[0]) throw new Error('Cancelled');
     const filePath = result.filePaths[0];
+    try { userSelectedPdfPaths.add(fs.realpathSync(filePath)); } catch { throw new Error('File not found'); }
     const title = path.basename(filePath, path.extname(filePath));
     const nb = notebooks.create({ title });
     const page = notebooks.listPages(nb.id)[0];
@@ -481,7 +541,7 @@ function registerIpcHandlers(): void {
     notebooks.preparePdfImport(nb.id, page.id, null, title);
     return { notebookId: nb.id, pageId: page.id, title, filePath };
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, (
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, (
     _,
     notebookId: string,
     pageNum: number,
@@ -491,15 +551,16 @@ function registerIpcHandlers(): void {
     const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext);
     return notebookAssets.assetUrl(notebookId, filename);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
     notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes);
     return notebooks.getById(input.notebookId);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, (_, notebookId: string) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, (_, notebookId: string) => {
+    assertSafeId(notebookId, 'notebook id');
     notebooks.delete(notebookId);
     notebookAssets.deleteNotebookAssets(notebookId);
   });
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
+  handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
     const nb = notebooks.getById(id);
     if (!nb) throw new Error('Notebook not found');
     const pages = notebooks.listPages(id);
@@ -518,15 +579,20 @@ function registerIpcHandlers(): void {
     return result.filePath;
   });
 
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_LIST, () => sessions.list());
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_ACTIVE, () => sessions.getActive());
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_START, (_, input: StartSessionInput) => sessions.start(input));
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_STOP, (_, id: string) => sessions.stop(id));
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_PAUSE, (_, id: string) => sessions.pause(id));
-  ipcMain.handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
+  handle(IPC_CHANNELS.SESSIONS_LIST, () => sessions.list());
+  handle(IPC_CHANNELS.SESSIONS_ACTIVE, () => sessions.getActive());
+  handle(IPC_CHANNELS.SESSIONS_START, (_, input: StartSessionInput) => sessions.start(input));
+  handle(IPC_CHANNELS.SESSIONS_STOP, (_, id: string) => sessions.stop(id));
+  handle(IPC_CHANNELS.SESSIONS_PAUSE, (_, id: string) => sessions.pause(id));
+  handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
 }
 
 app.whenReady().then(() => {
+  // Deny every permission request except clipboard access the notebook editor needs.
+  const allowedPermissions = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(allowedPermissions.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedPermissions.has(permission));
+
   try {
     initServices();
     protocol.handle('mastersos', (request) => {
@@ -579,8 +645,18 @@ app.on('window-all-closed', () => {
 });
 
 app.on('web-contents-created', (_, contents) => {
+  // Never open new Electron windows; hand safe web links to the OS browser, drop everything else.
   contents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+
+  // The app window must never navigate away from the app itself.
+  contents.on('will-navigate', (event, url) => {
+    if (isTrustedUrl(url)) return;
+    event.preventDefault();
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
+  });
+
+  contents.on('will-attach-webview', event => event.preventDefault());
 });

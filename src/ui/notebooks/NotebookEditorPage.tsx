@@ -18,16 +18,23 @@ export function NotebookEditorPage() {
   const [showTypedNotes, setShowTypedNotes] = useState(false);
   const [showMeta, setShowMeta] = useState(true);
   const [toast, setToast] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
   const load = useCallback(async (pageId?: string) => {
     if (!id) return;
-    const [nb, pg, c] = await Promise.all([
+    let [nb, pg, c] = await Promise.all([
       window.api.notebooks.get(id),
       window.api.notebooks.listPages(id),
       window.api.courses.list(),
     ]);
+    // A notebook with no pages (older data) is repaired by adding a blank first page.
+    if (nb && pg.length === 0) {
+      await window.api.notebooks.addPage(nb.id, 'Page 1');
+      pg = await window.api.notebooks.listPages(id);
+    }
+    setLoaded(true);
     setNotebook(nb);
     setPages(pg);
     setCourses(c);
@@ -95,6 +102,7 @@ export function NotebookEditorPage() {
     }, 600);
   };
 
+  if (loaded && !notebook) return <div className="page"><p>This notebook no longer exists.</p></div>;
   if (!notebook || !activePage) return <div className="page"><p>Loading…</p></div>;
 
   return (
@@ -141,8 +149,12 @@ export function NotebookEditorPage() {
             }}
             onDeletePage={async () => {
               if (!confirm('Delete this page?')) return;
-              await window.api.notebooks.deletePage(activePage.id);
-              await load();
+              try {
+                await window.api.notebooks.deletePage(activePage.id);
+                await load();
+              } catch (e) {
+                setToast(e instanceof Error ? e.message : 'Could not delete the page');
+              }
             }}
             onOpenSourcePdf={notebook.source_document_id ? () => {
               void openDocument(notebook.source_document_id!, navigate);

@@ -110,6 +110,11 @@ export class NotebookRepository {
   }
 
   deletePage(id: string): void {
+    const page = this.db.prepare('SELECT notebook_id FROM notebook_pages WHERE id = ?').get(id) as { notebook_id: string } | undefined;
+    if (page) {
+      const count = (this.db.prepare('SELECT COUNT(*) AS n FROM notebook_pages WHERE notebook_id = ?').get(page.notebook_id) as { n: number }).n;
+      if (count <= 1) throw new Error('A notebook needs at least one page.');
+    }
     this.db.prepare('DELETE FROM notebook_pages WHERE id = ?').run(id);
   }
 

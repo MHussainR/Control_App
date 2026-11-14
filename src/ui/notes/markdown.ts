@@ -1,5 +1,6 @@
 import { marked } from 'marked';
 import katex from 'katex';
+import DOMPurify from 'dompurify';
 
 marked.setOptions({ gfm: true, breaks: true });
 
@@ -34,8 +35,28 @@ function renderMath(src: string): string {
   return out;
 }
 
+// Note content is untrusted (pasted text, imported files). Raw HTML in markdown must never
+// reach the DOM unsanitized: the renderer has access to the full preload API.
+const SAFE_URI = /^(?:(?:https?|mailto|mastersos):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
+
+DOMPurify.addHook('afterSanitizeAttributes', node => {
+  if (node.tagName === 'A') {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
+  }
+});
+
+export function sanitizeHtml(html: string): string {
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true, svg: true, mathMl: true },
+    FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'iframe', 'object', 'embed', 'link', 'meta', 'base'],
+    FORBID_ATTR: ['srcdoc', 'formaction'],
+    ALLOWED_URI_REGEXP: SAFE_URI,
+  });
+}
+
 export function renderMarkdown(markdown: string): string {
   const protectedSrc = protectFences(markdown);
   const withMath = restoreFences(renderMath(protectedSrc.text), protectedSrc.slots);
-  return marked.parse(withMath) as string;
+  return sanitizeHtml(marked.parse(withMath) as string);
 }

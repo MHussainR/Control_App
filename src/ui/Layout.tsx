@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { NavSection } from '@shared/types';
 import { StudyBar } from './study/StudyBar';
@@ -96,7 +97,9 @@ export function Layout() {
       </aside>
       <main className="main-content">
         <StudyBar />
-        <Outlet />
+        <ErrorBoundary resetKey={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   );

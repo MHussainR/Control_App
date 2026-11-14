@@ -7,6 +7,9 @@ const NAV_PATHS: Record<NavSection, string> = {
   courses: '/courses',
   tasks: '/tasks',
   documents: '/documents',
+  notes: '/notes',
+  notebooks: '/notebooks',
+  study: '/study',
   search: '/',
   settings: '/settings',
 };
