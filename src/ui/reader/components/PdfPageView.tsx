@@ -41,7 +41,7 @@ export function PdfPageView({
   onPointerUp,
 }: PdfPageViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const [pageSize, setPageSize] = useState({ w: 0, h: 0 });
   const [visible, setVisible] = useState(!lazy);
   const [rotation, setRotation] = useState(0);

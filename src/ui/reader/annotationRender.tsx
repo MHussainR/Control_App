@@ -19,7 +19,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
   switch (ann.type) {
     case 'stroke':
     case 'highlighter': {
-      const data = parseAnnotationData(ann.data) as StrokeData;
+      const data = parseAnnotationData(ann.data) as unknown as StrokeData;
       if (data.points.length < 2) return null;
       const d = data.points.map((p, i) => {
         const x = p.x * pageW;
@@ -45,7 +45,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
     }
     case 'line':
     case 'arrow': {
-      const data = parseAnnotationData(ann.data) as ShapeData;
+      const data = parseAnnotationData(ann.data) as unknown as ShapeData;
       const x1 = data.x1 * pageW, y1 = data.y1 * pageH;
       const x2 = data.x2 * pageW, y2 = data.y2 * pageH;
       return (
@@ -62,7 +62,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
       );
     }
     case 'rect': {
-      const data = parseAnnotationData(ann.data) as ShapeData;
+      const data = parseAnnotationData(ann.data) as unknown as ShapeData;
       const x = Math.min(data.x1, data.x2) * pageW;
       const y = Math.min(data.y1, data.y2) * pageH;
       const w = Math.abs(data.x2 - data.x1) * pageW;
@@ -74,7 +74,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
       );
     }
     case 'ellipse': {
-      const data = parseAnnotationData(ann.data) as ShapeData;
+      const data = parseAnnotationData(ann.data) as unknown as ShapeData;
       const cx = ((data.x1 + data.x2) / 2) * pageW;
       const cy = ((data.y1 + data.y2) / 2) * pageH;
       const rx = Math.abs(data.x2 - data.x1) * pageW / 2;
@@ -86,7 +86,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
       );
     }
     case 'text': {
-      const data = parseAnnotationData(ann.data) as TextAnnotationData;
+      const data = parseAnnotationData(ann.data) as unknown as TextAnnotationData;
       return (
         <text key={ann.id} className={selectedClass.trim() || undefined} x={data.x * pageW} y={data.y * pageH}
           fill={ann.color} fontSize={data.fontSize} opacity={opacity}
@@ -96,7 +96,7 @@ function renderAnnotationSvgUnsafe(ann: Annotation, pageW: number, pageH: number
       );
     }
     case 'image': {
-      const data = parseAnnotationData(ann.data) as ImageAnnotationData;
+      const data = parseAnnotationData(ann.data) as unknown as ImageAnnotationData;
       const lockedClass = data.locked ? ' annotation-locked' : '';
       return (
         <image
@@ -135,18 +135,18 @@ export function hitTestAnnotation(ann: Annotation, nx: number, ny: number, thres
 
 function hitTestAnnotationUnsafe(ann: Annotation, nx: number, ny: number, threshold: number): boolean {
   if (ann.type === 'stroke' || ann.type === 'highlighter') {
-    const data = parseAnnotationData(ann.data) as StrokeData;
+    const data = parseAnnotationData(ann.data) as unknown as StrokeData;
     return data.points.some(p => Math.hypot(p.x - nx, p.y - ny) < threshold);
   }
   if (ann.type === 'text') {
-    const data = parseAnnotationData(ann.data) as TextAnnotationData;
+    const data = parseAnnotationData(ann.data) as unknown as TextAnnotationData;
     return Math.hypot(data.x - nx, data.y - ny) < threshold * 2;
   }
   if (ann.type === 'image') {
-    const data = parseAnnotationData(ann.data) as ImageAnnotationData;
+    const data = parseAnnotationData(ann.data) as unknown as ImageAnnotationData;
     return nx >= data.x && nx <= data.x + data.w && ny >= data.y && ny <= data.y + data.h;
   }
-  const data = parseAnnotationData(ann.data) as ShapeData;
+  const data = parseAnnotationData(ann.data) as unknown as ShapeData;
   const minX = Math.min(data.x1, data.x2) - threshold;
   const maxX = Math.max(data.x1, data.x2) + threshold;
   const minY = Math.min(data.y1, data.y2) - threshold;

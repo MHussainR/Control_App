@@ -77,8 +77,8 @@ export function InkCanvas({
 
   const [strokes, setStrokes] = useState<PageStroke[]>(initialStrokes);
   const [tool, setTool] = useState<InkTool>('pen');
-  const [penColor, setPenColor] = useState(DEFAULT_PEN_COLOR);
-  const [highlighterColor, setHighlighterColor] = useState(DEFAULT_HIGHLIGHTER_COLOR);
+  const [penColor, setPenColor] = useState<string>(DEFAULT_PEN_COLOR);
+  const [highlighterColor, setHighlighterColor] = useState<string>(DEFAULT_HIGHLIGHTER_COLOR);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [current, setCurrent] = useState<StrokePoint[]>([]);
   const [shape, setShape] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);

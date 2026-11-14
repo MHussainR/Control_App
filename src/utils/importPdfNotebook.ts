@@ -1,5 +1,6 @@
 import type { PdfNotebookImportPrepareResult } from '@shared/types';
 import { wrapAnnotationData } from '@shared/types';
+import type { PDFPageProxy } from 'pdfjs-dist';
 import { pdfjsLib } from '../ui/reader/pdfSetup';
 import {
   layoutPdfPages,
@@ -17,7 +18,7 @@ export interface PdfImportProgress {
 type ProgressCallback = (progress: PdfImportProgress) => void;
 
 async function renderPageToBytes(
-  pdfPage: Awaited<ReturnType<Awaited<ReturnType<typeof pdfjsLib.getDocument>>['getPage']>>,
+  pdfPage: PDFPageProxy,
 ): Promise<{ bytes: Uint8Array; heightPx: number; ext: 'webp' | 'png' }> {
   const base = pdfPage.getViewport({ scale: 1 });
   const scale = PDF_IMPORT_RENDER_WIDTH / base.width;

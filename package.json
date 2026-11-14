@@ -18,7 +18,8 @@
     "rebuild:electron": "electron-rebuild --force --only better-sqlite3",
     "verify:electron": "electron scripts/verify-electron-native.cjs",
     "test": "npm run rebuild:node && vitest run && npm run rebuild:electron",
-    "test:watch": "npm run rebuild:node && vitest"
+    "test:watch": "npm run rebuild:node && vitest",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p electron/tsconfig.json"
   },
   "build": {
     "appId": "com.controldesk.app",
@@ -96,5 +97,20 @@
     "email": "masters-os@local.dev"
   },
   "homepage": "https://github.com/MHussainR/Control_App",
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MHussainR/Control_App.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MHussainR/Control_App/issues"
+  },
+  "keywords": [
+    "control-systems",
+    "education",
+    "notes",
+    "pdf-reader",
+    "electron",
+    "linux"
+  ]
 }

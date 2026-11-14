@@ -1,85 +1,96 @@
 # ControlDesk
 
-A Linux desktop academic workspace for Control Systems Engineering master's students.
+[![CI](https://github.com/MHussainR/Control_App/actions/workflows/ci.yml/badge.svg)](https://github.com/MHussainR/Control_App/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-ControlDesk is a local-first application that organizes your courses, indexes existing filesystem directories, tracks tasks, and provides fast search — without copying or reorganizing your files.
+A local-first Linux desktop workspace for Control Systems Engineering students: courses, PDFs, handwritten and typed notes, tasks and study sessions in one place.
 
-**Phase 1** delivers the foundation: course management, filesystem indexing, document browser, tasks, dashboard, global search, and settings.
+ControlDesk organizes your existing course folders without copying or moving your files. Everything runs offline, with no accounts, no telemetry and no cloud.
 
-**Phase 2** adds the internal PDF reader with tablet/stylus annotations, bookmarks, page notes, reading position persistence, and annotated PDF export.
+> **Status:** early development (v0.1). Linux is the primary target. Expect rough edges, and back up your data folder (see [Your data](#your-data)).
 
 ## Features
 
-- Linux desktop application (Electron)
-- Course management with existing-directory registration
-- Recursive filesystem indexing (PDF, Markdown, Python, MATLAB, LaTeX, and more)
-- File watcher for new/changed/deleted files
-- Document browser with filters
-- **Internal PDF reader** with pen, highlighter, shapes, text, eraser, undo/redo
-- **Tablet/stylus support** via Pointer Events (pressure when available)
-- PDF bookmarks, page notes, split-view notes panel
-- Reading position persistence (page + zoom)
-- Annotated PDF export (original file never modified)
-- Task management with priorities and due dates
-- Dashboard with courses, upcoming tasks, and recent documents
+**Courses and files**
+- Course management with existing-directory registration and bulk import from a parent folder
+- Recursive indexing (PDF, Markdown, Python, MATLAB, LaTeX and more) with a file watcher for new, changed and deleted files
+- Document browser with filters, tags and a dashboard of recent work
+
+**PDF reader**
+- Pen, highlighter, shapes, text, eraser and undo/redo, with stylus and tablet support (pressure when available)
+- Bookmarks, page notes, split-view notes panel and saved reading position
+- Annotated PDF export (the original file is never modified)
+
+**Notes and notebooks**
+- Markdown notes with LaTeX math, backlinks and links to PDF pages
+- Handwritten notebooks with a semi-infinite canvas, image support and PDF-to-notebook import
+
+**Study workflow**
+- Tasks with priorities and due dates, linked to documents and notes
+- Study sessions with a timer, pause and history
 - Global search (`Ctrl+K`) and command palette (`Ctrl+Shift+P`)
-- Dark / light / system themes
+
+**General**
+- Dark, light and system themes
 - SQLite database with backup and JSON export
-- Offline-only — no telemetry, no cloud
-
-## Requirements
-
-- Linux (primary target)
-- Node.js 20+
-- npm
 
 ## Install
 
+### Download (recommended)
+
+Get the latest package from the [Releases](https://github.com/MHussainR/Control_App/releases) page.
+
+**Debian / Ubuntu (`.deb`)**
+
 ```bash
-git clone <repo-url>
-cd control_app
-npm install
+sudo apt install ./ControlDesk-<version>-amd64.deb
 ```
 
-## Run (Development)
+Then start **ControlDesk** from your app menu, or run `controldesk`.
+
+**Any distribution (AppImage)**
 
 ```bash
-npm run electron:dev
+chmod +x ControlDesk-<version>-x86_64.AppImage
+./ControlDesk-<version>-x86_64.AppImage
 ```
 
-This starts the Vite dev server and Electron window.
+If the AppImage does not start on Ubuntu 22.04 or newer, install FUSE once: `sudo apt install libfuse2`.
 
-## Install the packaged app (no GitHub needed)
-
-Build installers locally on a Linux machine:
+Each release includes a `SHA256SUMS.txt` file so you can verify your download:
 
 ```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+### Build from source
+
+Requirements: Linux, Node.js 20+, npm, and build tools for native modules (`build-essential`, `python3`).
+
+```bash
+git clone https://github.com/MHussainR/Control_App.git
+cd Control_App
 npm install
 npm run electron:build
 ```
 
-Outputs land in `release/` (git-ignored):
+Installers are written to `release/`.
 
-- `ControlDesk-<version>-x86_64.AppImage` — run directly: `chmod +x` it, then double-click or run it.
-- `ControlDesk-<version>-amd64.deb` — install with `sudo apt install ./"ControlDesk-0.1.0-amd64.deb"`.
+## Your data
 
-All data stays on your machine in `~/.config/masters-os/` (SQLite database, logs, backups, notebook assets).
-Your course files are never copied. Back up that folder to keep your notes and annotations.
+All data stays on your machine in `~/.config/masters-os/` (SQLite database, logs, backups and notebook assets). Your course files are never copied. Back up that folder to keep your notes and annotations. The folder keeps its original name so existing installs keep working after the rename to ControlDesk.
 
-## Build
+## Development
 
 ```bash
-npm run build
-npm run electron:build
+npm install
+npm run electron:dev     # Vite dev server + Electron
+npm run typecheck        # TypeScript across renderer, main process and config
+npm test                 # unit tests (rebuilds the native module for Node and back)
+npm run build            # production build
 ```
 
-## Test
-
-```bash
-npm test
-```
-
-## Project Structure
+Project layout:
 
 ```
 electron/          Main process (database, filesystem, IPC)
@@ -88,23 +99,19 @@ shared/            Shared types and IPC contracts
 tests/             Unit tests
 ```
 
-## Documentation
+See [DEVELOPMENT.md](DEVELOPMENT.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [DATABASE.md](DATABASE.md) for details.
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Layered architecture and extension points
-- [DATABASE.md](DATABASE.md) — SQLite schema
-- [DEVELOPMENT.md](DEVELOPMENT.md) — Development workflow
+## Roadmap
 
-## Technology Stack
+Planned next, in rough order: Control Systems toolkit (transfer functions, state space, stability and time-domain analysis, plots), research and thesis workspace (literature, citations, BibTeX), an optional local-first study assistant, and release hardening. The detailed specs live in the `phase_*.md` files.
 
-| Layer | Technology |
-|-------|-----------|
-| Desktop shell | Electron 33 |
-| UI | React 18 + TypeScript |
-| Build | Vite |
-| Database | SQLite (better-sqlite3) |
-| File watching | chokidar |
+## Technology
 
-Electron was chosen for strong Linux filesystem APIs, mature SQLite integration, and a path toward Phase 2 PDF rendering (via PDF.js or native modules).
+Electron 33 · React 18 · TypeScript · Vite · SQLite (better-sqlite3) · PDF.js · KaTeX · chokidar
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). To report a security problem, see [SECURITY.md](SECURITY.md).
 
 ## License
 

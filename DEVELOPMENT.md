@@ -71,7 +71,7 @@ control_app/
 
 ## Logging
 
-Structured JSON logs written to `userData/logs/masters-os-YYYY-MM-DD.log`.
+Structured JSON logs written to `~/.config/masters-os/logs/masters-os-YYYY-MM-DD.log`.
 
 ## Phase Boundaries
 

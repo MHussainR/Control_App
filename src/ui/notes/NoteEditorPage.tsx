@@ -15,7 +15,7 @@ export function NoteEditorPage() {
   const [content, setContent] = useState('');
   const [links, setLinks] = useState<NoteLink[]>([]);
   const [backlinks, setBacklinks] = useState<NoteLink[]>([]);
-  const [courses, setCourses] = useState<CourseWithStats[]>([]);
+  const [, setCourses] = useState<CourseWithStats[]>([]);
   const [docs, setDocs] = useState<DocumentWithCourse[]>([]);
   const [showLink, setShowLink] = useState(false);
   const [toast, setToast] = useState('');
