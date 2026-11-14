@@ -63,7 +63,7 @@ Outputs land in `release/` (git-ignored):
 - `Master's OS-<version>-x86_64.AppImage` — run directly: `chmod +x` it, then double-click or run it.
 - `Master's OS-<version>-amd64.deb` — install with `sudo apt install ./"Master's OS-0.1.0-amd64.deb"`.
 
-All data stays on your machine in `~/.config/Master's OS/` (SQLite database, logs, backups, notebook assets).
+All data stays on your machine in `~/.config/masters-os/` (SQLite database, logs, backups, notebook assets).
 Your course files are never copied. Back up that folder to keep your notes and annotations.
 
 ## Build
