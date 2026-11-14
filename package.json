@@ -1,7 +1,7 @@
 {
   "name": "masters-os",
   "version": "0.1.0",
-  "description": "Master's OS — Linux desktop academic workspace for Control Systems Engineering",
+  "description": "Master's OS \u2014 Linux desktop academic workspace for Control Systems Engineering",
   "main": "dist-electron/electron/main.js",
   "type": "module",
   "scripts": {
@@ -31,12 +31,37 @@
         "AppImage",
         "deb"
       ],
-      "category": "Education"
+      "category": "Education",
+      "icon": "build/icon.png",
+      "executableName": "masters-os",
+      "maintainer": "Master's OS <masters-os@local.dev>",
+      "synopsis": "Academic workspace for Control Systems Engineering",
+      "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
-    ]
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "icon": "build/icon.png",
+    "asar": true,
+    "npmRebuild": true,
+    "asarUnpack": [
+      "**/node_modules/better-sqlite3/**/*.node"
+    ],
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    }
   },
   "dependencies": {
     "better-sqlite3": "^11.7.0",
@@ -64,5 +89,11 @@
     "vite": "^6.0.6",
     "vitest": "^2.1.8",
     "wait-on": "^8.0.1"
-  }
+  },
+  "author": {
+    "name": "Master's OS",
+    "email": "masters-os@local.dev"
+  },
+  "homepage": "https://github.com/MHussainR/Control_App",
+  "license": "UNLICENSED"
 }
