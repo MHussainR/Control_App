@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { StudySession } from '@shared/types';
+import { notifyStudySessionChanged } from '../../utils/studySession';
 
 function liveElapsed(session: StudySession): number {
   const raw = Math.floor((Date.now() - Date.parse(session.started_at)) / 1000);
@@ -19,8 +20,13 @@ export function StudyBar() {
   useEffect(() => {
     const load = () => window.api.sessions.active().then(setActive);
     void load();
+    const onChange = () => { void load(); };
+    window.addEventListener('study-session-changed', onChange);
     const t = setInterval(load, 8000);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('study-session-changed', onChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -46,16 +52,19 @@ export function StudyBar() {
           <button className="btn btn-sm btn-secondary" onClick={async () => {
             const next = await window.api.sessions.resume(active.id);
             setActive(next);
+            notifyStudySessionChanged();
           }}>Resume</button>
         ) : (
           <button className="btn btn-sm btn-secondary" onClick={async () => {
             const next = await window.api.sessions.pause(active.id);
             setActive(next);
+            notifyStudySessionChanged();
           }}>Pause</button>
         )}
         <button className="btn btn-sm btn-secondary" onClick={async () => {
           await window.api.sessions.stop(active.id);
           setActive(null);
+          notifyStudySessionChanged();
         }}>Stop</button>
       </div>
     </div>

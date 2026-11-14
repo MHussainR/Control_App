@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CourseWithStats, Notebook } from '@shared/types';
 import { formatDate } from '../../utils/format';
+import { importFilePdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import { Modal } from '../components/Modal';
+import { PdfImportModal } from '../components/PdfImportModal';
 
 export function NotebooksPage() {
   const navigate = useNavigate();
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
   const [showCreate, setShowCreate] = useState(false);
+  const [importProgress, setImportProgress] = useState<PdfImportProgress | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const load = async () => {
     const [n, c] = await Promise.all([window.api.notebooks.list(), window.api.courses.list()]);
@@ -19,9 +23,33 @@ export function NotebooksPage() {
 
   return (
     <div className="page">
+      {importProgress && <PdfImportModal progress={importProgress} />}
       <div className="page-header">
         <h1 className="page-title">Notebooks</h1>
-        <button className="btn btn-primary" onClick={() => setShowCreate(true)}>New Notebook</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            className="btn btn-secondary"
+            disabled={importing}
+            onClick={async () => {
+              try {
+                setImporting(true);
+                setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
+                const notebookId = await importFilePdfToNotebook(setImportProgress);
+                navigate(`/notebooks/${notebookId}`);
+              } catch (e) {
+                if (e instanceof Error && e.message !== 'Cancelled') {
+                  alert(e.message);
+                }
+              } finally {
+                setImporting(false);
+                setImportProgress(null);
+              }
+            }}
+          >
+            Import PDF
+          </button>
+          <button className="btn btn-primary" onClick={() => setShowCreate(true)}>New Notebook</button>
+        </div>
       </div>
       {notebooks.length === 0 ? (
         <div className="empty-state">

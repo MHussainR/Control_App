@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { NavSection } from '@shared/types';
 import { StudyBar } from './study/StudyBar';
+import { notifyStudySessionChanged } from '../utils/studySession';
 
 const NAV_ITEMS: { section: NavSection; path: string; icon: string; label: string }[] = [
   { section: 'dashboard', path: '/', icon: '⌂', label: 'Dashboard' },
@@ -31,6 +32,7 @@ export function Layout() {
       if (active) {
         if (active.is_paused) await window.api.sessions.resume(active.id);
         else await window.api.sessions.stop(active.id);
+        notifyStudySessionChanged();
         navigate('/study');
         return;
       }

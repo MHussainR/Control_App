@@ -42,6 +42,7 @@ const api: IpcApi = {
     savePageNote: (documentId, page, content) =>
       ipcRenderer.invoke(IPC_CHANNELS.PDF_PAGE_NOTE_SAVE, documentId, page, content),
     exportAnnotated: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.PDF_EXPORT, documentId),
+    loadFile: (filePath) => ipcRenderer.invoke(IPC_CHANNELS.PDF_LOAD_FILE, filePath),
   },
   tasks: {
     list: (filter) => ipcRenderer.invoke(IPC_CHANNELS.TASKS_LIST, filter),
@@ -107,7 +108,7 @@ const api: IpcApi = {
     list: (courseId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_LIST, courseId),
     get: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_GET, id),
     create: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_CREATE, input),
-    updateTitle: (id, title) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_UPDATE, id, title),
+    update: (id, input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_UPDATE, id, input),
     delete: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_DELETE, id),
     listPages: (notebookId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGES, notebookId),
     addPage: (notebookId, title) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, notebookId, title),
@@ -117,6 +118,12 @@ const api: IpcApi = {
     listStrokes: (pageId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, pageId),
     saveStrokes: (pageId, strokes) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, pageId, strokes),
     exportMarkdown: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_EXPORT, id),
+    preparePdfImport: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE, documentId),
+    preparePdfImportFromFile: () => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_FILE),
+    saveImportAsset: (notebookId, pageNum, data, ext) =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, notebookId, pageNum, data, ext),
+    finalizePdfImport: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, input),
+    cancelPdfImport: (notebookId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, notebookId),
   },
   sessions: {
     list: () => ipcRenderer.invoke(IPC_CHANNELS.SESSIONS_LIST),

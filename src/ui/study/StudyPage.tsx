@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CourseWithStats, DocumentWithCourse, Note, Notebook, StudySession } from '@shared/types';
+import { notifyStudySessionChanged } from '../../utils/studySession';
 
 const ACTIVITIES = ['Reading', 'Notes', 'Assignment', 'Revision'];
 
@@ -104,16 +105,19 @@ export function StudyPage() {
                   <button className="btn btn-secondary" onClick={async () => {
                     await window.api.sessions.resume(active.id);
                     await load();
+                    notifyStudySessionChanged();
                   }}>Resume</button>
                 ) : (
                   <button className="btn btn-secondary" onClick={async () => {
                     await window.api.sessions.pause(active.id);
                     await load();
+                    notifyStudySessionChanged();
                   }}>Pause</button>
                 )}
                 <button className="btn btn-primary" onClick={async () => {
                   await window.api.sessions.stop(active.id);
                   await load();
+                  notifyStudySessionChanged();
                 }}>Finish</button>
               </div>
             </div>
@@ -130,6 +134,7 @@ export function StudyPage() {
               });
               setTitle('');
               await load();
+              notifyStudySessionChanged();
             }}>
               <div className="form-group">
                 <label className="form-label">Start a session</label>

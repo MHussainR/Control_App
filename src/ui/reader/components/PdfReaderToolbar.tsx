@@ -13,6 +13,7 @@ interface PdfReaderToolbarProps {
   showInfo: boolean;
   showBookmarks: boolean;
   showNotes: boolean;
+  showWorkspace: boolean;
   onSetTool: (t: ReaderTool) => void;
   onSetPenColor: (c: string) => void;
   onSetHighlighterColor: (c: string) => void;
@@ -25,6 +26,7 @@ interface PdfReaderToolbarProps {
   onToggleInfo: () => void;
   onToggleBookmarks: () => void;
   onToggleNotes: () => void;
+  onToggleWorkspace: () => void;
   onAddBookmark: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -70,6 +72,7 @@ export function PdfReaderToolbar(props: PdfReaderToolbarProps) {
       <button className={`tool-btn ${props.showInfo ? 'active' : ''}`} onClick={props.onToggleInfo}>Info</button>
       <button className={`tool-btn ${props.showBookmarks ? 'active' : ''}`} onClick={props.onToggleBookmarks}>★</button>
       <button className={`tool-btn ${props.showNotes ? 'active' : ''}`} onClick={props.onToggleNotes}>Notes</button>
+      <button className={`tool-btn ${props.showWorkspace ? 'active' : ''}`} onClick={props.onToggleWorkspace}>Workspace</button>
       <button className="tool-btn" onClick={props.onAddBookmark}>+ Bookmark</button>
       <button className="tool-btn" onClick={props.onUndo} title="Undo (Ctrl+Z)">↶</button>
       <button className="tool-btn" onClick={props.onRedo} title="Redo">↷</button>

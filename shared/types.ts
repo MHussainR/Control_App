@@ -112,11 +112,13 @@ export type PdfScrollMode = 'single' | 'continuous';
 
 export interface SearchResult {
   id: string;
-  type: 'document' | 'task' | 'course' | 'note' | 'notebook';
+  type: 'document' | 'task' | 'course' | 'note' | 'notebook' | 'tag' | 'bookmark' | 'page_note';
   title: string;
   subtitle: string;
   path?: string;
   course_id?: string;
+  page?: number;
+  notebook_id?: string;
 }
 
 export interface IndexProgress {
@@ -202,7 +204,7 @@ export interface DashboardData {
   active_session: StudySession | null;
 }
 
-export type AnnotationType = 'stroke' | 'highlighter' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
+export type AnnotationType = 'stroke' | 'highlighter' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse' | 'image';
 export type ReaderTool = 'pan' | 'pen' | 'highlighter' | 'eraser' | 'select' | 'text' | 'line' | 'arrow' | 'rect' | 'ellipse';
 export type ZoomMode = 'fit-width' | 'fit-page' | 'actual' | 'custom';
 
@@ -290,6 +292,15 @@ export interface ShapeData {
   y2: number;
 }
 
+export interface ImageAnnotationData {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  src: string;
+  locked?: boolean;
+}
+
 export interface PdfTabState {
   documentId: string;
   filename: string;
@@ -358,6 +369,7 @@ export interface Notebook {
   id: string;
   title: string;
   course_id: string | null;
+  source_document_id?: string | null;
   created_at: string;
   updated_at: string;
   course_name?: string | null;
@@ -365,14 +377,36 @@ export interface Notebook {
   is_favorite?: number;
 }
 
+export interface PdfNotebookImportPrepareResult {
+  notebookId: string;
+  pageId: string;
+  title: string;
+}
+
+export interface PdfNotebookImportPrepareFileResult extends PdfNotebookImportPrepareResult {
+  filePath: string;
+}
+
+export interface PdfNotebookImportFinalizeInput {
+  notebookId: string;
+  pageId: string;
+  canvasHeight: number;
+  strokes: Omit<PageStroke, 'created_at' | 'updated_at'>[];
+}
+
+export type NotebookBackground = 'blank' | 'ruled' | 'grid' | 'engineering' | 'dots' | 'cornell';
+export type NotebookPageSize = 'a4' | 'letter' | 'landscape' | 'full';
+
 export interface NotebookPage {
   id: string;
   notebook_id: string;
   title: string;
   page_index: number;
   content: string;
-  page_size: string;
-  background: string;
+  page_size: NotebookPageSize | string;
+  background: NotebookBackground | string;
+  canvas_height: number;
+  scroll_offset_y: number;
   created_at: string;
   updated_at: string;
 }

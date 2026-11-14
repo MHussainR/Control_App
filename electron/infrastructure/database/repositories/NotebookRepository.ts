@@ -35,8 +35,22 @@ export class NotebookRepository {
   }
 
   updateTitle(id: string, title: string): Notebook {
+    return this.update(id, { title });
+  }
+
+  update(id: string, input: { title?: string; course_id?: string | null; source_document_id?: string | null }): Notebook {
+    const existing = this.getById(id);
+    if (!existing) throw new Error('Notebook not found');
     const now = new Date().toISOString();
-    this.db.prepare('UPDATE notebooks SET title = ?, updated_at = ? WHERE id = ?').run(title, now, id);
+    this.db.prepare(
+      'UPDATE notebooks SET title = ?, course_id = ?, source_document_id = ?, updated_at = ? WHERE id = ?',
+    ).run(
+      input.title ?? existing.title,
+      input.course_id !== undefined ? input.course_id : existing.course_id,
+      input.source_document_id !== undefined ? input.source_document_id : (existing.source_document_id ?? null),
+      now,
+      id,
+    );
     return this.getById(id)!;
   }
 
@@ -60,22 +74,34 @@ export class NotebookRepository {
     const now = new Date().toISOString();
     const max = this.db.prepare('SELECT COALESCE(MAX(page_index), -1) as m FROM notebook_pages WHERE notebook_id = ?').get(notebookId) as { m: number };
     this.db.prepare(`
-      INSERT INTO notebook_pages (id, notebook_id, title, page_index, content, created_at, updated_at, page_size, background)
-      VALUES (?, ?, ?, ?, '', ?, ?, 'a4', 'blank')
+      INSERT INTO notebook_pages (id, notebook_id, title, page_index, content, created_at, updated_at, page_size, background, canvas_height, scroll_offset_y)
+      VALUES (?, ?, ?, ?, '', ?, ?, 'full', 'ruled', 3369, 0)
     `).run(id, notebookId, title, max.m + 1, now, now);
     this.db.prepare('UPDATE notebooks SET updated_at = ? WHERE id = ?').run(now, notebookId);
     return this.getPage(id)!;
   }
 
-  updatePage(id: string, input: { title?: string; content?: string; page_size?: string; background?: string }): NotebookPage {
+  updatePage(id: string, input: {
+    title?: string;
+    content?: string;
+    page_size?: string;
+    background?: string;
+    canvas_height?: number;
+    scroll_offset_y?: number;
+  }): NotebookPage {
     const existing = this.getPage(id);
     if (!existing) throw new Error('Page not found');
     const now = new Date().toISOString();
-    this.db.prepare('UPDATE notebook_pages SET title = ?, content = ?, page_size = ?, background = ?, updated_at = ? WHERE id = ?').run(
+    this.db.prepare(`
+      UPDATE notebook_pages SET title = ?, content = ?, page_size = ?, background = ?,
+        canvas_height = ?, scroll_offset_y = ?, updated_at = ? WHERE id = ?
+    `).run(
       input.title ?? existing.title,
       input.content !== undefined ? input.content : existing.content,
       input.page_size ?? existing.page_size,
       input.background ?? existing.background,
+      input.canvas_height ?? existing.canvas_height,
+      input.scroll_offset_y !== undefined ? input.scroll_offset_y : existing.scroll_offset_y,
       now,
       id,
     );
@@ -127,11 +153,32 @@ export class NotebookRepository {
     sync();
   }
 
+  preparePdfImport(notebookId: string, pageId: string, sourceDocumentId: string | null, title: string): void {
+    const now = new Date().toISOString();
+    this.db.prepare('UPDATE notebooks SET title = ?, source_document_id = ?, updated_at = ? WHERE id = ?')
+      .run(title, sourceDocumentId, now, notebookId);
+    this.db.prepare(
+      'UPDATE notebook_pages SET title = ?, background = ?, page_size = ?, updated_at = ? WHERE id = ?',
+    ).run(title, 'blank', 'full', now, pageId);
+    this.db.prepare('DELETE FROM page_strokes WHERE page_id = ?').run(pageId);
+  }
+
+  finalizePdfImport(pageId: string, canvasHeight: number, strokes: Omit<PageStroke, 'created_at' | 'updated_at'>[]): void {
+    const page = this.getPage(pageId);
+    if (!page) throw new Error('Page not found');
+    const now = new Date().toISOString();
+    this.db.prepare('UPDATE notebook_pages SET canvas_height = ?, background = ?, updated_at = ? WHERE id = ?')
+      .run(canvasHeight, 'blank', now, pageId);
+    this.db.prepare('UPDATE notebooks SET updated_at = ? WHERE id = ?').run(now, page.notebook_id);
+    this.syncStrokes(pageId, strokes);
+  }
+
   private mapNotebook(row: DbRow): Notebook {
     return {
       id: row.id as string,
       title: row.title as string,
       course_id: row.course_id as string | null,
+      source_document_id: (row.source_document_id as string | null) ?? null,
       created_at: row.created_at as string,
       updated_at: row.updated_at as string,
       course_name: (row.course_name as string | null) ?? null,
@@ -147,8 +194,10 @@ export class NotebookRepository {
       title: row.title as string,
       page_index: row.page_index as number,
       content: row.content as string,
-      page_size: (row.page_size as string | undefined) ?? 'a4',
+      page_size: (row.page_size as string | undefined) ?? 'full',
       background: (row.background as string | undefined) ?? 'blank',
+      canvas_height: Number(row.canvas_height ?? 3369),
+      scroll_offset_y: Number(row.scroll_offset_y ?? 0),
       created_at: row.created_at as string,
       updated_at: row.updated_at as string,
     };

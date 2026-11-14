@@ -112,11 +112,71 @@ export class SearchService {
 
     for (const page of pages) {
       results.push({
-        id: page.notebook_id as string,
+        id: page.id as string,
         type: 'notebook',
         title: `${page.notebook_title} → ${page.page_title}`,
         subtitle: `Page ${Number(page.page_index) + 1}${(page.course_name as string) ? ` · ${page.course_name}` : ''}`,
         course_id: (page.course_id as string) ?? undefined,
+        notebook_id: page.notebook_id as string,
+      });
+    }
+
+    const tagResults = this.db.prepare(`
+      SELECT t.id, t.name, COUNT(dt.document_id) as doc_count
+      FROM tags t
+      LEFT JOIN document_tags dt ON dt.tag_id = t.id
+      WHERE t.name LIKE ?
+      GROUP BY t.id
+      LIMIT ?
+    `).all(pattern, limit) as Record<string, string | number>[];
+
+    for (const tag of tagResults) {
+      results.push({
+        id: tag.id as string,
+        type: 'tag',
+        title: tag.name as string,
+        subtitle: `${tag.doc_count} document${Number(tag.doc_count) === 1 ? '' : 's'}`,
+      });
+    }
+
+    const bookmarkResults = this.db.prepare(`
+      SELECT b.id, b.title, b.page, d.id as document_id, d.filename, c.name as course_name, c.id as course_id
+      FROM bookmarks b
+      JOIN documents d ON d.id = b.document_id
+      JOIN courses c ON c.id = d.course_id
+      WHERE b.title LIKE ?
+      LIMIT ?
+    `).all(pattern, limit) as Record<string, string | number>[];
+
+    for (const bookmark of bookmarkResults) {
+      results.push({
+        id: bookmark.document_id as string,
+        type: 'bookmark',
+        title: bookmark.title as string,
+        subtitle: `${bookmark.filename} · p.${bookmark.page}${bookmark.course_name ? ` · ${bookmark.course_name}` : ''}`,
+        course_id: bookmark.course_id as string,
+        page: Number(bookmark.page),
+      });
+    }
+
+    const pageNoteResults = this.db.prepare(`
+      SELECT pn.id, pn.content, pn.page, d.id as document_id, d.filename, c.name as course_name, c.id as course_id
+      FROM page_notes pn
+      JOIN documents d ON d.id = pn.document_id
+      JOIN courses c ON c.id = d.course_id
+      WHERE pn.content LIKE ?
+      LIMIT ?
+    `).all(pattern, limit) as Record<string, string | number | null>[];
+
+    for (const pageNote of pageNoteResults) {
+      const excerpt = String(pageNote.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      results.push({
+        id: pageNote.document_id as string,
+        type: 'page_note',
+        title: excerpt || `Page ${pageNote.page} note`,
+        subtitle: `${pageNote.filename} · p.${pageNote.page}${pageNote.course_name ? ` · ${pageNote.course_name}` : ''}`,
+        course_id: pageNote.course_id as string,
+        page: Number(pageNote.page),
       });
     }
 

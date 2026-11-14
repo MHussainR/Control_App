@@ -1,21 +1,25 @@
 import { useEffect, useState } from 'react';
 import type { CourseWithStats, DocumentWithCourse, Tag } from '@shared/types';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDate, formatFileSize, getFileIcon } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
+import { importDocumentPdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
+import { PdfImportModal } from '../components/PdfImportModal';
 
 const EXTENSIONS = ['.pdf', '.md', '.txt', '.py', '.m', '.ipynb', '.tex', '.csv', '.png', '.jpg', '.rnote'];
 
 export function DocumentsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [documents, setDocuments] = useState<DocumentWithCourse[]>([]);
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [courseFilter, setCourseFilter] = useState('');
   const [extFilter, setExtFilter] = useState('');
-  const [tagFilter, setTagFilter] = useState('');
+  const [tagFilter, setTagFilter] = useState(searchParams.get('tag') ?? '');
   const [search, setSearch] = useState('');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [importProgress, setImportProgress] = useState<PdfImportProgress | null>(null);
 
   const load = async () => {
     const [docs, crs, tagList] = await Promise.all([
@@ -33,7 +37,27 @@ export function DocumentsPage() {
     setTags(tagList);
   };
 
+  useEffect(() => {
+    const tag = searchParams.get('tag');
+    if (tag) setTagFilter(tag);
+  }, [searchParams]);
+
   useEffect(() => { load(); }, [courseFilter, extFilter, tagFilter, search]);
+
+  const openAsNotebook = async (d: DocumentWithCourse) => {
+    if (d.is_missing || d.extension?.toLowerCase() !== '.pdf') return;
+    try {
+      setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
+      const notebookId = await importDocumentPdfToNotebook(d.id, setImportProgress);
+      navigate(`/notebooks/${notebookId}`);
+    } catch (e) {
+      if (e instanceof Error && e.message !== 'Cancelled') {
+        alert(e.message);
+      }
+    } finally {
+      setImportProgress(null);
+    }
+  };
 
   const openDoc = async (d: DocumentWithCourse) => {
     if (d.is_missing) {
@@ -51,6 +75,7 @@ export function DocumentsPage() {
 
   return (
     <div className="page">
+      {importProgress && <PdfImportModal progress={importProgress} />}
       <div className="page-header">
         <h1 className="page-title">Documents</h1>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -89,6 +114,16 @@ export function DocumentsPage() {
                 <div>{d.filename} {d.is_missing && <span className="badge badge-missing">Unavailable</span>}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{d.course_name}</div>
               </div>
+              {d.extension?.toLowerCase() === '.pdf' && !d.is_missing && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  title="Open as notebook"
+                  onClick={e => { e.stopPropagation(); void openAsNotebook(d); }}
+                >
+                  Notebook
+                </button>
+              )}
               <div style={{ fontSize: 12, color: 'var(--text-muted)', textAlign: 'right' }}>
                 <div>{formatFileSize(d.file_size)}</div>
                 <div>{formatDate(d.modified_at)}</div>
@@ -103,6 +138,16 @@ export function DocumentsPage() {
               <span style={{ fontSize: 24 }}>{getFileIcon(d.extension)}</span>
               <strong style={{ marginTop: 8, wordBreak: 'break-all' }}>{d.filename}</strong>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{d.course_name}</span>
+              {d.extension?.toLowerCase() === '.pdf' && !d.is_missing && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ marginTop: 8 }}
+                  onClick={e => { e.stopPropagation(); void openAsNotebook(d); }}
+                >
+                  Open as notebook
+                </button>
+              )}
               {d.is_missing && <span className="badge badge-missing" style={{ marginTop: 4 }}>Unavailable</span>}
             </div>
           ))}

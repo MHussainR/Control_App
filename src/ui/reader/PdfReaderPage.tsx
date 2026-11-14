@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { pdfjsLib } from './pdfSetup';
-import type { Annotation, Bookmark, PdfDocumentInfo, PdfScrollMode, ReaderTool, StrokePoint } from '@shared/types';
+import type { Annotation, Bookmark, Note, PdfDocumentInfo, PdfScrollMode, ReaderTool, StrokePoint } from '@shared/types';
 import { wrapAnnotationData } from '@shared/types';
 import { useAnnotationPersistence } from './hooks/useAnnotationPersistence';
 import { useAnnotationDrawing } from './hooks/useAnnotationDrawing';
@@ -18,6 +18,10 @@ import { PdfBookmarksPanel, PdfNotesPanel } from './components/PdfSidePanels';
 import { PdfThumbnailSidebar } from './components/PdfThumbnailSidebar';
 import { ReaderInputModal, type InputField } from './components/ReaderInputModal';
 import { Toast } from '../components/Toast';
+import { Modal } from '../components/Modal';
+import { StudyWorkspacePanel } from './components/StudyWorkspacePanel';
+import { PdfImportModal } from '../components/PdfImportModal';
+import { importDocumentPdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import './reader.css';
 
 interface ReaderTab { documentId: string; filename: string; }
@@ -50,15 +54,19 @@ export function PdfReaderPage() {
   const [showThumbs, setShowThumbs] = useState(true);
   const [showBookmarks, setShowBookmarks] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [showWorkspace, setShowWorkspace] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [pageNote, setPageNote] = useState('');
   const [focusMode, setFocusMode] = useState(false);
   const [notesWidth, setNotesWidth] = useState(320);
+  const [workspaceWidth, setWorkspaceWidth] = useState(300);
   const [spacePan, setSpacePan] = useState(false);
   const [modal, setModal] = useState<ModalState | null>(null);
+  const [snippetModal, setSnippetModal] = useState<{ text: string; notes: Note[] } | null>(null);
   const [toast, setToast] = useState('');
+  const [importProgress, setImportProgress] = useState<PdfImportProgress | null>(null);
 
   const {
     annotations, setAnnotations, annotationsRef, saveStatus, undoStack, redoStack,
@@ -285,6 +293,55 @@ export function PdfReaderPage() {
     setPageJump('');
   };
 
+  const openSnippetModal = async () => {
+    const text = window.getSelection()?.toString().trim();
+    if (!text) {
+      setToast('Select text in the PDF first');
+      return;
+    }
+    const courseNotes = docInfo?.course_id
+      ? await window.api.notes.list(docInfo.course_id)
+      : await window.api.notes.list();
+    setSnippetModal({ text, notes: courseNotes });
+  };
+
+  const appendSnippetToNote = async (noteId: string | 'new') => {
+    if (!snippetModal || !activeId || !docInfo) return;
+    const quote = snippetModal.text.replace(/\n+/g, ' ').trim();
+    const block = `\n\n> ${quote}\n\n*Source: ${docInfo.filename}, page ${currentPage}*\n`;
+    if (noteId === 'new') {
+      const note = await window.api.notes.create({
+        title: `${docInfo.filename} — snippet p.${currentPage}`,
+        content: block.trim(),
+        course_id: docInfo.course_id,
+        type: 'markdown',
+        created_from: `pdf:${activeId}:${currentPage}`,
+      });
+      await window.api.notes.createLink({
+        note_id: note.id,
+        target_type: 'document',
+        target_id: activeId,
+        page: currentPage,
+        snippet: quote,
+      });
+      setSnippetModal(null);
+      navigate(`/notes/${note.id}`);
+      return;
+    }
+    const note = await window.api.notes.get(noteId);
+    if (!note) return;
+    const updated = await window.api.notes.update(noteId, { content: `${note.content}${block}` });
+    await window.api.notes.createLink({
+      note_id: noteId,
+      target_type: 'document',
+      target_id: activeId,
+      page: currentPage,
+      snippet: quote,
+    });
+    setSnippetModal(null);
+    navigate(`/notes/${updated.id}`);
+  };
+
   if (loadError) {
     return (
       <div className="pdf-reader pdf-error">
@@ -326,8 +383,26 @@ export function PdfReaderPage() {
               page: currentPage,
             });
             navigate(`/notes/${note.id}`);
-          }} />
+          }}
+          onCopySnippet={() => void openSnippetModal()}
+          onAnnotateInNotebook={activeId ? async () => {
+            try {
+              const existing = (await window.api.notebooks.list()).find(n => n.source_document_id === activeId);
+              if (existing) {
+                navigate(`/notebooks/${existing.id}`);
+                return;
+              }
+              setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
+              const notebookId = await importDocumentPdfToNotebook(activeId, setImportProgress);
+              navigate(`/notebooks/${notebookId}`);
+            } catch (e) {
+              if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message);
+            } finally {
+              setImportProgress(null);
+            }
+          } : undefined} />
       )}
+      {importProgress && <PdfImportModal progress={importProgress} />}
       {focusMode && <button className="pdf-focus-exit" onClick={() => setFocusMode(false)}>Exit Focus</button>}
 
       {!focusMode && (
@@ -347,11 +422,12 @@ export function PdfReaderPage() {
             {!focusMode && (
               <PdfReaderToolbar tool={tool} penColor={penColor} penWidth={penWidth} highlighterColor={highlighterColor}
                 zoom={zoom} scrollMode={scrollMode} showThumbs={showThumbs} showOutline={showOutline} showInfo={showInfo}
-                showBookmarks={showBookmarks} showNotes={showNotes} onSetTool={setTool} onSetPenColor={setPenColor}
+                showBookmarks={showBookmarks} showNotes={showNotes} showWorkspace={showWorkspace} onSetTool={setTool} onSetPenColor={setPenColor}
                 onSetHighlighterColor={setHighlighterColor} onSetPenWidth={setPenWidth} onSetZoom={setZoom} onFitZoom={fitZoom}
                 onSetScrollMode={setScrollMode} onToggleThumbs={() => setShowThumbs(s => !s)} onToggleOutline={() => setShowOutline(s => !s)}
                 onToggleInfo={() => setShowInfo(s => !s)} onToggleBookmarks={() => setShowBookmarks(s => !s)}
-                onToggleNotes={() => setShowNotes(s => !s)} onAddBookmark={addBookmark} onUndo={undo} onRedo={redo} />
+                onToggleNotes={() => setShowNotes(s => !s)} onToggleWorkspace={() => setShowWorkspace(s => !s)}
+                onAddBookmark={addBookmark} onUndo={undo} onRedo={redo} />
             )}
             <div className={`pdf-scroll-area ${effectiveTool === 'pan' ? 'grab-pan' : ''} ${scrollMode === 'continuous' ? 'continuous' : ''}`}
               ref={scrollRef} onScroll={onScroll} onMouseDown={onPanMouseDown} onMouseMove={onPanMouseMove} onMouseUp={onPanMouseUp} onMouseLeave={onPanMouseUp}>
@@ -397,9 +473,33 @@ export function PdfReaderPage() {
             <PdfBookmarksPanel bookmarks={bookmarks} onGoToPage={goToPage}
               onDelete={id => { void window.api.pdf.deleteBookmark(id); setBookmarks(prev => prev.filter(b => b.id !== id)); }} />
           )}
+          {showWorkspace && !focusMode && (
+            <StudyWorkspacePanel
+              courseId={docInfo?.course_id ?? null}
+              documentId={activeId}
+              currentPage={currentPage}
+              width={workspaceWidth}
+              onResize={setWorkspaceWidth}
+            />
+          )}
         </div>
       </div>
       {modal && <ReaderInputModal title={modal.title} fields={modal.fields} onSubmit={modal.onSubmit} onClose={() => setModal(null)} />}
+      {snippetModal && (
+        <Modal title="Copy snippet to note" onClose={() => setSnippetModal(null)}>
+          <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 12 }}>
+            {snippetModal.text.slice(0, 160)}{snippetModal.text.length > 160 ? '…' : ''}
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 240, overflow: 'auto' }}>
+            <button className="btn btn-primary" onClick={() => void appendSnippetToNote('new')}>Create new note</button>
+            {snippetModal.notes.map(n => (
+              <button key={n.id} className="btn btn-secondary" onClick={() => void appendSnippetToNote(n.id)}>
+                {n.title}
+              </button>
+            ))}
+          </div>
+        </Modal>
+      )}
       {toast && <Toast message={toast} onClose={() => setToast('')} />}
     </div>
   );

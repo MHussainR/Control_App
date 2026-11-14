@@ -15,11 +15,13 @@ interface PdfReaderHeaderProps {
   onExport: () => void;
   onOpenExternal: () => void;
   onCreateNote?: () => void;
+  onCopySnippet?: () => void;
+  onAnnotateInNotebook?: () => void;
 }
 
 export function PdfReaderHeader({
   tabs, activeId, activeTab, docInfo, saveStatus,
-  onBack, onSwitchTab, onCloseTab, onFocusMode, onExport, onOpenExternal, onCreateNote,
+  onBack, onSwitchTab, onCloseTab, onFocusMode, onExport, onOpenExternal, onCreateNote, onCopySnippet, onAnnotateInNotebook,
 }: PdfReaderHeaderProps) {
   return (
     <div className="pdf-reader-header">
@@ -38,7 +40,9 @@ export function PdfReaderHeader({
       </div>
       <span className="pdf-save-status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ Saved' : ''}</span>
       <button className="btn btn-secondary btn-sm" onClick={onFocusMode}>Focus</button>
+      {onAnnotateInNotebook && <button className="btn btn-secondary btn-sm" onClick={onAnnotateInNotebook}>Annotate in notebook</button>}
       {onCreateNote && <button className="btn btn-secondary btn-sm" onClick={onCreateNote}>Note from page</button>}
+      {onCopySnippet && <button className="btn btn-secondary btn-sm" onClick={onCopySnippet}>Snippet → note</button>}
       <button className="btn btn-secondary btn-sm" onClick={onExport}>Export PDF</button>
       <button className="btn btn-secondary btn-sm" onClick={onOpenExternal}>Open Externally</button>
     </div>

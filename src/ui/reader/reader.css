@@ -194,6 +194,50 @@
   background: var(--bg-secondary);
 }
 
+.study-workspace {
+  overflow: auto;
+}
+
+.study-workspace-section {
+  padding: 8px 12px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.study-workspace-section h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.study-workspace-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.study-workspace-item:hover {
+  border-color: var(--border);
+  background: var(--bg-tertiary);
+}
+
+.study-workspace .muted {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
 .pdf-split-note textarea {
   flex: 1;
   border: none;

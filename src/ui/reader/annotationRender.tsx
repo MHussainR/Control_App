@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Annotation, ShapeData, StrokeData, TextAnnotationData } from '@shared/types';
+import type { Annotation, ImageAnnotationData, ShapeData, StrokeData, TextAnnotationData } from '@shared/types';
 import { parseAnnotationData } from '@shared/types';
 
 export function renderAnnotationSvg(ann: Annotation, pageW: number, pageH: number, selected = false): ReactNode {
@@ -86,6 +86,23 @@ export function renderAnnotationSvg(ann: Annotation, pageW: number, pageH: numbe
         </text>
       );
     }
+    case 'image': {
+      const data = parseAnnotationData(ann.data) as ImageAnnotationData;
+      const lockedClass = data.locked ? ' annotation-locked' : '';
+      return (
+        <image
+          key={ann.id}
+          className={`${lockedClass}${selectedClass}`.trim() || undefined}
+          href={data.src}
+          x={data.x * pageW}
+          y={data.y * pageH}
+          width={data.w * pageW}
+          height={data.h * pageH}
+          opacity={opacity}
+          data-annotation-id={ann.id}
+        />
+      );
+    }
     default:
       return null;
   }
@@ -107,6 +124,10 @@ export function hitTestAnnotation(ann: Annotation, nx: number, ny: number, thres
   if (ann.type === 'text') {
     const data = parseAnnotationData(ann.data) as TextAnnotationData;
     return Math.hypot(data.x - nx, data.y - ny) < threshold * 2;
+  }
+  if (ann.type === 'image') {
+    const data = parseAnnotationData(ann.data) as ImageAnnotationData;
+    return nx >= data.x && nx <= data.x + data.w && ny >= data.y && ny <= data.y + data.h;
   }
   const data = parseAnnotationData(ann.data) as ShapeData;
   const minX = Math.min(data.x1, data.x2) - threshold;

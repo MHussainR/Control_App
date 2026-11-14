@@ -38,7 +38,8 @@ describe('Phase 3 notes and study', () => {
     const nb = notebooks.create({ title: 'Lecture Notes', course_id: courseId });
     expect(nb.page_count).toBe(1);
     const pages = notebooks.listPages(nb.id);
-    notebooks.updatePage(pages[0].id, { content: 'State space review' });
+    expect(pages[0].canvas_height).toBeGreaterThan(1000);
+    notebooks.updatePage(pages[0].id, { content: 'State space review', canvas_height: 4500 });
     notebooks.syncStrokes(pages[0].id, [{
       id: 'stroke-1',
       page_id: pages[0].id,
@@ -49,6 +50,16 @@ describe('Phase 3 notes and study', () => {
       data: JSON.stringify({ points: [{ x: 0.1, y: 0.1 }, { x: 0.2, y: 0.2 }] }),
     }]);
     expect(notebooks.listStrokes(pages[0].id)).toHaveLength(1);
+    notebooks.syncStrokes(pages[0].id, [{
+      id: 'img-1',
+      page_id: pages[0].id,
+      type: 'image',
+      color: '#000',
+      width: 2,
+      opacity: 1,
+      data: JSON.stringify({ v: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.2, src: 'data:image/png;base64,abc' }),
+    }]);
+    expect(notebooks.listStrokes(pages[0].id).some(s => s.type === 'image')).toBe(true);
     const second = notebooks.addPage(nb.id, 'Page 2');
     notebooks.reorderPages(nb.id, [second.id, pages[0].id]);
     expect(notebooks.listPages(nb.id)[0].id).toBe(second.id);

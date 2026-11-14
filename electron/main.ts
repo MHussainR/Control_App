@@ -13,6 +13,7 @@ import { AnnotationRepository } from './infrastructure/database/repositories/Ann
 import { BookmarkRepository } from './infrastructure/database/repositories/BookmarkRepository.js';
 import { PageNoteRepository } from './infrastructure/database/repositories/PageNoteRepository.js';
 import { PdfExportService } from './application/pdf/PdfExportService.js';
+import { NotebookAssetService } from './application/notebooks/NotebookAssetService.js';
 import { NoteRepository } from './infrastructure/database/repositories/NoteRepository.js';
 import { NotebookRepository } from './infrastructure/database/repositories/NotebookRepository.js';
 import { NoteLinkRepository } from './infrastructure/database/repositories/NoteLinkRepository.js';
@@ -28,7 +29,7 @@ import { initLogger, logger } from './infrastructure/logging/logger.js';
 import { expandPath } from './infrastructure/filesystem/pathUtils.js';
 import fs from 'fs';
 import { IPC_CHANNELS } from '../shared/ipc.js';
-import type { AppSettings, CreateCourseInput, CreateNoteInput, CreateNoteLinkInput, CreateNotebookInput, CreateTaskInput, DocumentFilters, DocumentReadingState, StartSessionInput, UpdateCourseInput, UpdateNoteInput, UpdateTaskInput } from '../shared/types.js';
+import type { AppSettings, CreateCourseInput, CreateNoteInput, CreateNoteLinkInput, CreateNotebookInput, CreateTaskInput, DocumentFilters, DocumentReadingState, PdfNotebookImportFinalizeInput, StartSessionInput, UpdateCourseInput, UpdateNoteInput, UpdateTaskInput } from '../shared/types.js';
 import type { AnnotationSaveInput } from '../shared/ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -57,6 +58,7 @@ let notes: NoteRepository;
 let notebooks: NotebookRepository;
 let noteLinks: NoteLinkRepository;
 let sessions: StudySessionRepository;
+let notebookAssets: NotebookAssetService;
 
 const isDev = !app.isPackaged;
 
@@ -112,6 +114,7 @@ function initServices(): void {
   courseImport = new CourseImportService(courses, indexing);
   fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   pdfExport = new PdfExportService(documents, annotations);
+  notebookAssets = new NotebookAssetService(path.join(userDataPath, 'notebook-assets'));
 }
 
 function createWindow(): void {
@@ -250,6 +253,10 @@ function registerIpcHandlers(): void {
       throw new Error('PDF not available');
     }
     return fs.readFileSync(doc.path);
+  });
+  ipcMain.handle(IPC_CHANNELS.PDF_LOAD_FILE, (_, filePath: string) => {
+    if (!fs.existsSync(filePath)) throw new Error('File not found');
+    return fs.readFileSync(filePath);
   });
   ipcMain.handle(IPC_CHANNELS.PDF_GET_URL, (_, documentId: string) => {
     const doc = documents.getById(documentId);
@@ -420,13 +427,25 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_LIST, (_, courseId?: string) => notebooks.list(courseId));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_GET, (_, id: string) => notebooks.getById(id));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_CREATE, (_, input: CreateNotebookInput) => notebooks.create(input));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_UPDATE, (_, id: string, title: string) => notebooks.updateTitle(id, title));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_DELETE, (_, id: string) => notebooks.delete(id));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_UPDATE, (_, id: string, input: {
+    title?: string;
+    course_id?: string | null;
+    source_document_id?: string | null;
+  }) => notebooks.update(id, input));
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_DELETE, (_, id: string) => {
+    notebooks.delete(id);
+    notebookAssets.deleteNotebookAssets(id);
+  });
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES, (_, notebookId: string) => notebooks.listPages(notebookId));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_ADD, (_, notebookId: string, title?: string) => notebooks.addPage(notebookId, title));
-  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, (_, id: string, input: { title?: string; content?: string }) =>
-    notebooks.updatePage(id, input),
-  );
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_UPDATE, (_, id: string, input: {
+    title?: string;
+    content?: string;
+    page_size?: string;
+    background?: string;
+    canvas_height?: number;
+    scroll_offset_y?: number;
+  }) => notebooks.updatePage(id, input));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
     notebooks.reorderPages(notebookId, pageIds);
@@ -434,6 +453,51 @@ function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_LIST, (_, pageId: string) => notebooks.listStrokes(pageId));
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_STROKES_SAVE, (_, pageId: string, strokes: import('../shared/types.js').PageStroke[]) => {
     notebooks.syncStrokes(pageId, strokes);
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE, (_, documentId: string) => {
+    const doc = documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+      throw new Error('PDF not available');
+    }
+    const title = doc.filename.replace(/\.pdf$/i, '');
+    const nb = notebooks.create({ title, course_id: doc.course_id });
+    const page = notebooks.listPages(nb.id)[0];
+    if (!page) throw new Error('Failed to create notebook page');
+    notebooks.preparePdfImport(nb.id, page.id, documentId, title);
+    return { notebookId: nb.id, pageId: page.id, title };
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_FILE, async () => {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      title: 'Import PDF as Notebook',
+      properties: ['openFile'],
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) throw new Error('Cancelled');
+    const filePath = result.filePaths[0];
+    const title = path.basename(filePath, path.extname(filePath));
+    const nb = notebooks.create({ title });
+    const page = notebooks.listPages(nb.id)[0];
+    if (!page) throw new Error('Failed to create notebook page');
+    notebooks.preparePdfImport(nb.id, page.id, null, title);
+    return { notebookId: nb.id, pageId: page.id, title, filePath };
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, (
+    _,
+    notebookId: string,
+    pageNum: number,
+    data: Uint8Array,
+    ext = 'webp',
+  ) => {
+    const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext);
+    return notebookAssets.assetUrl(notebookId, filename);
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
+    notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes);
+    return notebooks.getById(input.notebookId);
+  });
+  ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, (_, notebookId: string) => {
+    notebooks.delete(notebookId);
+    notebookAssets.deleteNotebookAssets(notebookId);
   });
   ipcMain.handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
     const nb = notebooks.getById(id);
@@ -467,15 +531,23 @@ app.whenReady().then(() => {
     initServices();
     protocol.handle('mastersos', (request) => {
       const url = new URL(request.url);
-      if (url.hostname !== 'pdf') {
-        return new Response('Not found', { status: 404 });
+      if (url.hostname === 'pdf') {
+        const documentId = decodeURIComponent(url.pathname.replace(/^\//, ''));
+        const doc = documents.getById(documentId);
+        if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
+          return new Response('Not found', { status: 404 });
+        }
+        return net.fetch(pathToFileURL(doc.path).href);
       }
-      const documentId = decodeURIComponent(url.pathname.replace(/^\//, ''));
-      const doc = documents.getById(documentId);
-      if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
-        return new Response('Not found', { status: 404 });
+      if (url.hostname === 'asset') {
+        const parts = url.pathname.split('/').filter(Boolean);
+        const notebookId = decodeURIComponent(parts[0] ?? '');
+        const filename = decodeURIComponent(parts[1] ?? '');
+        const filePath = notebookAssets.resolveAssetPath(notebookId, filename);
+        if (!filePath) return new Response('Not found', { status: 404 });
+        return net.fetch(pathToFileURL(filePath).href);
       }
-      return net.fetch(pathToFileURL(doc.path).href);
+      return new Response('Not found', { status: 404 });
     });
     registerIpcHandlers();
     createWindow();

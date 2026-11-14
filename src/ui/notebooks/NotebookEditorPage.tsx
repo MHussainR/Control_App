@@ -1,142 +1,161 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import type { Notebook, NotebookPage, PageStroke } from '@shared/types';
-import { MarkdownPreview } from '../notes/MarkdownPreview';
-import { HandwritingPad } from './HandwritingPad';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import type { CourseWithStats, Notebook, NotebookPage, PageStroke } from '@shared/types';
+import { InkCanvas } from './InkCanvas';
+import { NotebookMetadataPanel } from './NotebookMetadataPanel';
+import { defaultCanvasHeight } from './notebookConstants';
+import { openDocument } from '../../utils/openDocument';
 
 export function NotebookEditorPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [notebook, setNotebook] = useState<Notebook | null>(null);
   const [pages, setPages] = useState<NotebookPage[]>([]);
   const [activePage, setActivePage] = useState<NotebookPage | null>(null);
   const [strokes, setStrokes] = useState<PageStroke[]>([]);
-  const [mode, setMode] = useState<'edit' | 'preview' | 'split'>('split');
+  const [courses, setCourses] = useState<CourseWithStats[]>([]);
+  const [showTypedNotes, setShowTypedNotes] = useState(false);
+  const [showMeta, setShowMeta] = useState(true);
   const [toast, setToast] = useState('');
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
+  const scrollSaveTimer = useRef<ReturnType<typeof setTimeout>>();
 
-  const load = async (pageId?: string) => {
+  const load = useCallback(async (pageId?: string) => {
     if (!id) return;
-    const [nb, pg] = await Promise.all([window.api.notebooks.get(id), window.api.notebooks.listPages(id)]);
+    const [nb, pg, c] = await Promise.all([
+      window.api.notebooks.get(id),
+      window.api.notebooks.listPages(id),
+      window.api.courses.list(),
+    ]);
     setNotebook(nb);
     setPages(pg);
-    const page = pg.find(p => p.id === pageId) ?? pg[0] ?? null;
+    setCourses(c);
+    const preferred = pageId ?? searchParams.get('page') ?? undefined;
+    const page = pg.find(p => p.id === preferred) ?? pg[0] ?? null;
     setActivePage(page);
+    setStrokes([]);
     if (page) setStrokes(await window.api.notebooks.listStrokes(page.id));
-  };
+  }, [id, searchParams]);
 
-  useEffect(() => { void load(); }, [id]);
+  useEffect(() => { void load(); }, [load]);
 
   const selectPage = async (page: NotebookPage) => {
+    if (activePage) {
+      await window.api.notebooks.updatePage(activePage.id, { scroll_offset_y: activePage.scroll_offset_y });
+    }
+    setStrokes([]);
     setActivePage(page);
     setStrokes(await window.api.notebooks.listStrokes(page.id));
   };
 
-  const schedulePage = (input: { title?: string; content?: string; page_size?: string; background?: string }) => {
+  const schedulePage = (input: {
+    title?: string;
+    content?: string;
+    page_size?: string;
+    background?: string;
+    canvas_height?: number;
+    scroll_offset_y?: number;
+  }) => {
     if (!activePage) return;
     const next = { ...activePage, ...input };
+    if (input.page_size && input.page_size !== activePage.page_size) {
+      next.canvas_height = defaultCanvasHeight(input.page_size);
+    }
     setActivePage(next);
     setPages(prev => prev.map(p => p.id === next.id ? next : p));
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      void window.api.notebooks.updatePage(next.id, input);
+      void window.api.notebooks.updatePage(next.id, input).then(updated => {
+        setActivePage(updated);
+        setPages(prev => prev.map(p => p.id === updated.id ? updated : p));
+      });
     }, 400);
   };
 
-  const movePage = async (index: number, dir: -1 | 1) => {
-    if (!id) return;
-    const next = index + dir;
-    if (next < 0 || next >= pages.length) return;
-    const ids = pages.map(p => p.id);
-    [ids[index], ids[next]] = [ids[next], ids[index]];
-    await window.api.notebooks.reorderPages(id, ids);
-    await load(activePage?.id);
+  const scheduleNotebook = (input: { title?: string; course_id?: string | null }) => {
+    if (!notebook) return;
+    const next = { ...notebook, ...input, course_id: input.course_id ?? notebook.course_id };
+    setNotebook(next);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      void window.api.notebooks.update(notebook.id, input).then(setNotebook);
+    }, 400);
   };
 
-  if (!notebook) return <div className="page"><p>Loading…</p></div>;
+  const handleCanvasHeight = (height: number) => {
+    schedulePage({ canvas_height: height });
+  };
+
+  const handleScrollOffset = (offset: number) => {
+    if (!activePage) return;
+    clearTimeout(scrollSaveTimer.current);
+    scrollSaveTimer.current = setTimeout(() => {
+      void window.api.notebooks.updatePage(activePage.id, { scroll_offset_y: offset });
+    }, 600);
+  };
+
+  if (!notebook || !activePage) return <div className="page"><p>Loading…</p></div>;
 
   return (
-    <div className="page notebook-editor">
-      <div className="page-header">
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flex: 1 }}>
-          <button className="btn btn-secondary btn-sm" onClick={() => navigate('/notebooks')}>← Notebooks</button>
-          <input className="form-input" style={{ maxWidth: 280 }} value={notebook.title}
-            onChange={async e => {
-              const updated = await window.api.notebooks.updateTitle(notebook.id, e.target.value);
-              setNotebook(updated);
-            }} />
-        </div>
-        <div style={{ display: 'flex', gap: 6 }}>
-          {(['edit', 'split', 'preview'] as const).map(m => (
-            <button key={m} className={`btn btn-sm ${mode === m ? 'btn-primary' : 'btn-secondary'}`} onClick={() => setMode(m)}>{m}</button>
-          ))}
-          <button className="btn btn-secondary btn-sm" onClick={async () => {
-            const page = await window.api.notebooks.addPage(notebook.id, `Page ${(pages.length + 1)}`);
-            await load(page.id);
-          }}>+ Page</button>
-          <button className="btn btn-secondary btn-sm" onClick={async () => {
-            try {
-              const path = await window.api.notebooks.exportMarkdown(notebook.id);
-              setToast(`Exported: ${path}`);
-            } catch (e) {
-              if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message);
-            }
-          }}>Export</button>
-        </div>
-      </div>
+    <div className="nb-editor">
+      <header className="nb-editor-header">
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/notebooks')}>← Notebooks</button>
+        <span className="nb-editor-title">{notebook.title}</span>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowMeta(s => !s)}>
+          {showMeta ? 'Hide panel' : 'Metadata'}
+        </button>
+      </header>
 
       {toast && <div className="toast" onClick={() => setToast('')}>{toast}</div>}
 
-      <div className="notebook-layout">
-        <aside className="notebook-pages">
-          {pages.map((p, i) => (
-            <div key={p.id} className={`page-tab-row ${p.id === activePage?.id ? 'active' : ''}`}>
-              <button className={`page-tab ${p.id === activePage?.id ? 'active' : ''}`} onClick={() => void selectPage(p)}>
-                {p.title}
-              </button>
-              <button className="btn btn-sm btn-secondary" disabled={i === 0} onClick={() => void movePage(i, -1)}>↑</button>
-              <button className="btn btn-sm btn-secondary" disabled={i === pages.length - 1} onClick={() => void movePage(i, 1)}>↓</button>
-            </div>
-          ))}
-        </aside>
-        {activePage && (
-          <div className="notebook-main">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <input className="form-input" value={activePage.title}
-                onChange={e => schedulePage({ title: e.target.value })} />
-              <select className="form-select" value={activePage.page_size} onChange={e => schedulePage({ page_size: e.target.value })}>
-                <option value="a4">A4</option>
-                <option value="letter">Letter</option>
-                <option value="landscape">Landscape</option>
-              </select>
-              <select className="form-select" value={activePage.background} onChange={e => schedulePage({ background: e.target.value })}>
-                <option value="blank">Blank</option>
-                <option value="ruled">Ruled</option>
-                <option value="grid">Grid</option>
-              </select>
-              <button className="btn btn-danger btn-sm" disabled={pages.length < 2} onClick={async () => {
-                if (!confirm('Delete this page?')) return;
-                await window.api.notebooks.deletePage(activePage.id);
-                await load();
-              }}>Delete page</button>
-            </div>
-            <div className={`note-body ${mode}`}>
-              {(mode === 'edit' || mode === 'split') && (
-                <textarea className="note-textarea" value={activePage.content}
-                  onChange={e => schedulePage({ content: e.target.value })}
-                  placeholder="Typed notes and $equations$ for this page…" />
-              )}
-              {(mode === 'preview' || mode === 'split') && <MarkdownPreview content={activePage.content} />}
-            </div>
-            <h3 className="section-title" style={{ marginTop: 16 }}>Handwriting</h3>
-            <HandwritingPad
-              key={`${activePage.id}-${activePage.page_size}-${activePage.background}`}
-              pageId={activePage.id}
-              initialStrokes={strokes}
-              pageSize={activePage.page_size}
-              background={activePage.background}
-            />
-          </div>
+      <div className="nb-editor-body">
+        <div className="nb-canvas-area">
+          <InkCanvas
+            key={`${activePage.id}-${activePage.background}`}
+            pageId={activePage.id}
+            initialStrokes={strokes}
+            pageSize={activePage.page_size}
+            background={activePage.background}
+            canvasHeight={activePage.canvas_height}
+            scrollOffsetY={activePage.scroll_offset_y}
+            variant="scroll"
+            onCanvasHeightChange={handleCanvasHeight}
+            onScrollOffsetChange={handleScrollOffset}
+          />
+        </div>
+        {showMeta && (
+          <NotebookMetadataPanel
+            notebook={notebook}
+            page={activePage}
+            pages={pages}
+            courses={courses}
+            showTypedNotes={showTypedNotes}
+            onToggleTypedNotes={() => setShowTypedNotes(s => !s)}
+            onUpdateNotebook={scheduleNotebook}
+            onUpdatePage={schedulePage}
+            onSelectPage={p => void selectPage(p)}
+            onAddPage={async () => {
+              const page = await window.api.notebooks.addPage(notebook.id, `Page ${pages.length + 1}`);
+              await load(page.id);
+            }}
+            onDeletePage={async () => {
+              if (!confirm('Delete this page?')) return;
+              await window.api.notebooks.deletePage(activePage.id);
+              await load();
+            }}
+            onOpenSourcePdf={notebook.source_document_id ? () => {
+              void openDocument(notebook.source_document_id!, navigate);
+            } : undefined}
+            onExport={async () => {
+              try {
+                const path = await window.api.notebooks.exportMarkdown(notebook.id);
+                setToast(`Exported: ${path}`);
+              } catch (e) {
+                if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message);
+              }
+            }}
+          />
         )}
       </div>
     </div>

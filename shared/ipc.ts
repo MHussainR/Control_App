@@ -14,6 +14,9 @@ import type {
   OpenDocumentResult,
   PageNote,
   PdfDocumentInfo,
+  PdfNotebookImportFinalizeInput,
+  PdfNotebookImportPrepareFileResult,
+  PdfNotebookImportPrepareResult,
   PdfWorkspaceState,
   PendingFile,
   SearchResult,
@@ -151,6 +154,13 @@ export const IPC_CHANNELS = {
   NOTEBOOKS_STROKES_LIST: 'notebooks:strokes:list',
   NOTEBOOKS_STROKES_SAVE: 'notebooks:strokes:save',
   NOTEBOOKS_EXPORT: 'notebooks:export',
+  NOTEBOOKS_IMPORT_PREPARE: 'notebooks:import:prepare',
+  NOTEBOOKS_IMPORT_PREPARE_FILE: 'notebooks:import:prepareFile',
+  NOTEBOOKS_IMPORT_SAVE_ASSET: 'notebooks:import:saveAsset',
+  NOTEBOOKS_IMPORT_FINALIZE: 'notebooks:import:finalize',
+  NOTEBOOKS_IMPORT_CANCEL: 'notebooks:import:cancel',
+
+  PDF_LOAD_FILE: 'pdf:loadFile',
 
   SESSIONS_LIST: 'sessions:list',
   SESSIONS_ACTIVE: 'sessions:active',
@@ -197,6 +207,7 @@ export interface IpcApi {
     getPageNote: (documentId: string, page: number) => Promise<PageNote | null>;
     savePageNote: (documentId: string, page: number, content: string) => Promise<PageNote>;
     exportAnnotated: (documentId: string) => Promise<string>;
+    loadFile: (filePath: string) => Promise<Uint8Array>;
   };
   tasks: {
     list: (filter?: string) => Promise<TaskWithCourse[]>;
@@ -254,16 +265,28 @@ export interface IpcApi {
     list: (courseId?: string) => Promise<Notebook[]>;
     get: (id: string) => Promise<Notebook | null>;
     create: (input: CreateNotebookInput) => Promise<Notebook>;
-    updateTitle: (id: string, title: string) => Promise<Notebook>;
+    update: (id: string, input: { title?: string; course_id?: string | null; source_document_id?: string | null }) => Promise<Notebook>;
     delete: (id: string) => Promise<void>;
     listPages: (notebookId: string) => Promise<NotebookPage[]>;
     addPage: (notebookId: string, title?: string) => Promise<NotebookPage>;
-    updatePage: (id: string, input: { title?: string; content?: string; page_size?: string; background?: string }) => Promise<NotebookPage>;
+    updatePage: (id: string, input: {
+      title?: string;
+      content?: string;
+      page_size?: string;
+      background?: string;
+      canvas_height?: number;
+      scroll_offset_y?: number;
+    }) => Promise<NotebookPage>;
     deletePage: (id: string) => Promise<void>;
     reorderPages: (notebookId: string, pageIds: string[]) => Promise<void>;
     listStrokes: (pageId: string) => Promise<PageStroke[]>;
     saveStrokes: (pageId: string, strokes: PageStroke[]) => Promise<void>;
     exportMarkdown: (id: string) => Promise<string>;
+    preparePdfImport: (documentId: string) => Promise<PdfNotebookImportPrepareResult>;
+    preparePdfImportFromFile: () => Promise<PdfNotebookImportPrepareFileResult>;
+    saveImportAsset: (notebookId: string, pageNum: number, data: Uint8Array, ext?: string) => Promise<string>;
+    finalizePdfImport: (input: PdfNotebookImportFinalizeInput) => Promise<Notebook>;
+    cancelPdfImport: (notebookId: string) => Promise<void>;
   };
   sessions: {
     list: () => Promise<StudySession[]>;

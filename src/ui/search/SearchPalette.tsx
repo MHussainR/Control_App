@@ -47,7 +47,20 @@ export function SearchPalette() {
     } else if (result.type === 'note') {
       navigate(`/notes/${result.id}`);
     } else if (result.type === 'notebook') {
-      navigate(`/notebooks/${result.id}`);
+      const path = result.notebook_id
+        ? `/notebooks/${result.notebook_id}?page=${result.id}`
+        : `/notebooks/${result.id}`;
+      navigate(path);
+    } else if (result.type === 'tag') {
+      navigate(`/documents?tag=${result.id}`);
+    } else if (result.type === 'bookmark' || result.type === 'page_note') {
+      try {
+        await openDocument(result.id, navigate, result.page ?? undefined);
+      } catch (e) {
+        if (e instanceof Error && e.message !== 'Cancelled') {
+          alert(e.message);
+        }
+      }
     }
   }, [navigate]);
 
@@ -65,8 +78,14 @@ export function SearchPalette() {
     if (r.type === 'task') return '📝';
     if (r.type === 'note') return '✎';
     if (r.type === 'notebook') return '📓';
+    if (r.type === 'tag') return '🏷';
+    if (r.type === 'bookmark') return '★';
+    if (r.type === 'page_note') return '📌';
     return '📚';
   };
+
+  const resultKey = (r: SearchResult, index: number) =>
+    `${r.type}-${r.id}-${r.page ?? ''}-${r.notebook_id ?? ''}-${index}`;
 
   return (
     <div className="palette-overlay" onClick={() => setOpen(false)}>
@@ -74,7 +93,7 @@ export function SearchPalette() {
         <input
           ref={inputRef}
           className="palette-input"
-          placeholder="Search files, notes, notebooks, tasks, courses…"
+          placeholder="Search courses, documents, notes, tasks, tags…"
           value={query}
           onChange={e => { setQuery(e.target.value); setSelected(0); }}
           onKeyDown={handleKeyDown}
@@ -83,7 +102,7 @@ export function SearchPalette() {
           {results.length === 0 && query && <div style={{ padding: 16, color: 'var(--text-muted)' }}>No results</div>}
           {results.map((r, i) => (
             <div
-              key={`${r.type}-${r.id}`}
+              key={resultKey(r, i)}
               className={`palette-item ${i === selected ? 'selected' : ''}`}
               onClick={() => activate(r)}
               onMouseEnter={() => setSelected(i)}
