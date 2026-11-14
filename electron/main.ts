@@ -127,7 +127,7 @@ function createWindow(): void {
     y: appSettings.window_y ?? undefined,
     minWidth: 900,
     minHeight: 600,
-    title: "Master's OS",
+    title: "Control App",
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -556,7 +556,7 @@ app.whenReady().then(() => {
     const message = err instanceof Error ? err.message : String(err);
     logger.error('Failed to start application', { error: message });
     dialog.showErrorBox(
-      "Master's OS — Startup Failed",
+      "Control App — Startup Failed",
       `${message}\n\nIf this mentions NODE_MODULE_VERSION, run:\n  npm run rebuild:electron`,
     );
     app.quit();

@@ -1,8 +1,8 @@
 # Database Schema
 
-Master's OS uses SQLite with WAL mode and foreign-key enforcement.
+Control App uses SQLite with WAL mode and foreign-key enforcement.
 
-**Location**: `~/.config/Master's OS/masters-os.sqlite` (Electron userData path)
+**Location**: `~/.config/masters-os/masters-os.sqlite` (Electron userData path)
 
 ## Tables (Phase 1)
 

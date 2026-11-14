@@ -67,7 +67,7 @@ export function Layout() {
     <div className="app-layout">
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
         <div className="sidebar-header">
-          <span className="sidebar-brand">Master's OS</span>
+          <span className="sidebar-brand">Control App</span>
           <button className="btn btn-icon btn-secondary" onClick={toggleSidebar} title="Toggle sidebar">
             {collapsed ? '»' : '«'}
           </button>

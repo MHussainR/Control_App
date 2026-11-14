@@ -2,7 +2,7 @@
 
 ## Overview
 
-Master's OS uses a layered architecture separating UI, application services, domain logic, and infrastructure.
+Control App uses a layered architecture separating UI, application services, domain logic, and infrastructure.
 
 ```
 ┌─────────────────────────────────────────┐

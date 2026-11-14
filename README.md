@@ -1,8 +1,8 @@
-# Master's OS
+# Control App
 
 A Linux desktop academic workspace for Control Systems Engineering master's students.
 
-Master's OS is a local-first application that organizes your courses, indexes existing filesystem directories, tracks tasks, and provides fast search — without copying or reorganizing your files.
+Control App is a local-first application that organizes your courses, indexes existing filesystem directories, tracks tasks, and provides fast search — without copying or reorganizing your files.
 
 **Phase 1** delivers the foundation: course management, filesystem indexing, document browser, tasks, dashboard, global search, and settings.
 
@@ -60,8 +60,8 @@ npm run electron:build
 
 Outputs land in `release/` (git-ignored):
 
-- `Master's OS-<version>-x86_64.AppImage` — run directly: `chmod +x` it, then double-click or run it.
-- `Master's OS-<version>-amd64.deb` — install with `sudo apt install ./"Master's OS-0.1.0-amd64.deb"`.
+- `Control App-<version>-x86_64.AppImage` — run directly: `chmod +x` it, then double-click or run it.
+- `Control App-<version>-amd64.deb` — install with `sudo apt install ./"Control App-0.1.0-amd64.deb"`.
 
 All data stays on your machine in `~/.config/masters-os/` (SQLite database, logs, backups, notebook assets).
 Your course files are never copied. Back up that folder to keep your notes and annotations.
