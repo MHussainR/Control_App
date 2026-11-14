@@ -108,4 +108,4 @@ Electron was chosen for strong Linux filesystem APIs, mature SQLite integration,
 
 ## License
 
-Private / academic use.
+MIT — see [LICENSE](LICENSE).
