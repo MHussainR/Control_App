@@ -601,6 +601,18 @@ function registerIpcHandlers(): void {
   handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
 }
 
+/** Re-index every course folder on startup so files added/removed while the app was closed show up. */
+async function rescanAllCourses(): Promise<void> {
+  for (const course of courses.list()) {
+    if (!course.root_directory) continue;
+    try {
+      await indexing.indexCourse(course.id);
+    } catch (err) {
+      logger.error('Startup rescan failed', { course: course.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+}
+
 app.whenReady().then(() => {
   // Deny every permission request except clipboard access the notebook editor needs.
   const allowedPermissions = new Set(['clipboard-read', 'clipboard-sanitized-write']);
@@ -633,6 +645,7 @@ app.whenReady().then(() => {
     registerIpcHandlers();
     createWindow();
     fileWatcher.start();
+    void rescanAllCourses();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error('Failed to start application', { error: message });
