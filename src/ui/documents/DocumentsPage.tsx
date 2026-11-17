@@ -3,7 +3,7 @@ import type { CourseWithStats, DocumentWithCourse, Tag } from '@shared/types';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { formatDate, formatFileSize, getFileIcon } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
-import { importDocumentPdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
+import { importDocumentPdfToCourseNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import { PdfImportModal } from '../components/PdfImportModal';
 
 const EXTENSIONS = ['.pdf', '.md', '.txt', '.py', '.m', '.ipynb', '.tex', '.csv', '.png', '.jpg', '.rnote'];
@@ -48,8 +48,8 @@ export function DocumentsPage() {
     if (d.is_missing || d.extension?.toLowerCase() !== '.pdf') return;
     try {
       setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
-      const notebookId = await importDocumentPdfToNotebook(d.id, setImportProgress);
-      navigate(`/notebooks/${notebookId}`);
+      const { notebookId, pageId } = await importDocumentPdfToCourseNotebook(d.id, setImportProgress);
+      navigate(`/notebooks/${notebookId}?page=${pageId}`);
     } catch (e) {
       if (e instanceof Error && e.message !== 'Cancelled') {
         alert(e.message);
@@ -118,7 +118,7 @@ export function DocumentsPage() {
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  title="Open as notebook"
+                  title="Open in course notebook"
                   onClick={e => { e.stopPropagation(); void openAsNotebook(d); }}
                 >
                   Notebook
@@ -145,7 +145,7 @@ export function DocumentsPage() {
                   style={{ marginTop: 8 }}
                   onClick={e => { e.stopPropagation(); void openAsNotebook(d); }}
                 >
-                  Open as notebook
+                  Open in course notebook
                 </button>
               )}
               {d.is_missing && <span className="badge badge-missing" style={{ marginTop: 4 }}>Unavailable</span>}

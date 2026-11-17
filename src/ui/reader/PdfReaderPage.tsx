@@ -21,7 +21,7 @@ import { Toast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 import { StudyWorkspacePanel } from './components/StudyWorkspacePanel';
 import { PdfImportModal } from '../components/PdfImportModal';
-import { importDocumentPdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
+import { importDocumentPdfToCourseNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import './reader.css';
 
 interface ReaderTab { documentId: string; filename: string; }
@@ -387,14 +387,9 @@ export function PdfReaderPage() {
           onCopySnippet={() => void openSnippetModal()}
           onAnnotateInNotebook={activeId ? async () => {
             try {
-              const existing = (await window.api.notebooks.list()).find(n => n.source_document_id === activeId);
-              if (existing) {
-                navigate(`/notebooks/${existing.id}`);
-                return;
-              }
-              setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
-              const notebookId = await importDocumentPdfToNotebook(activeId, setImportProgress);
-              navigate(`/notebooks/${notebookId}`);
+              setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Adding PDF to the course notebook…' });
+              const { notebookId, pageId } = await importDocumentPdfToCourseNotebook(activeId, setImportProgress);
+              navigate(`/notebooks/${notebookId}?page=${pageId}`);
             } catch (e) {
               if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message);
             } finally {

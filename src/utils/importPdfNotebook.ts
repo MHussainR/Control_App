@@ -92,6 +92,7 @@ export async function importPdfBytesToNotebook(
         pageNum,
         rendered.bytes,
         rendered.ext,
+        prepared.assetPrefix,
       );
       assetUrls.push(url);
     }
@@ -130,7 +131,11 @@ export async function importPdfBytesToNotebook(
 
     return prepared.notebookId;
   } catch (err) {
-    await window.api.notebooks.cancelPdfImport(prepared.notebookId).catch(() => {});
+    if (prepared.pageOnly) {
+      await window.api.notebooks.cancelPdfPageImport(prepared.notebookId, prepared.pageId, prepared.assetPrefix).catch(() => {});
+    } else {
+      await window.api.notebooks.cancelPdfImport(prepared.notebookId).catch(() => {});
+    }
     throw err;
   }
 }
@@ -155,4 +160,29 @@ export async function importFilePdfToNotebook(onProgress?: ProgressCallback): Pr
     async () => prepareResult,
     onProgress,
   );
+}
+
+/**
+ * Adds a PDF as a new page of its course's default notebook. If the PDF was already added,
+ * nothing is imported and the existing page is returned.
+ */
+export async function importDocumentPdfToCourseNotebook(
+  documentId: string,
+  onProgress?: ProgressCallback,
+): Promise<{ notebookId: string; pageId: string }> {
+  const existing = await window.api.notebooks.findPdfPage(documentId);
+  if (existing) return existing;
+  const bytes = await window.api.pdf.load(documentId);
+  let prepared: PdfNotebookImportPrepareResult | null = null;
+  await importPdfBytesToNotebook(
+    bytes,
+    async () => {
+      prepared = await window.api.notebooks.preparePdfPageImport(documentId);
+      return prepared;
+    },
+    onProgress,
+  );
+  const done = prepared as PdfNotebookImportPrepareResult | null;
+  if (!done) throw new Error('Import failed');
+  return { notebookId: done.notebookId, pageId: done.pageId };
 }

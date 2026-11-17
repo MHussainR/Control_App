@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { CourseWithStats, Notebook, NotebookPage, PageStroke } from '@shared/types';
 import { InkCanvas } from './InkCanvas';
 import { NotebookMetadataPanel } from './NotebookMetadataPanel';
+import { NotebookPageSidebar } from './NotebookPageSidebar';
 import { defaultCanvasHeight } from './notebookConstants';
 import { openDocument } from '../../utils/openDocument';
 
@@ -102,6 +103,55 @@ export function NotebookEditorPage() {
     }, 600);
   };
 
+  const reorderPages = async (ids: string[]) => {
+    if (!notebook) return;
+    setPages(prev => ids.map(pid => prev.find(p => p.id === pid)!).filter(Boolean));
+    await window.api.notebooks.reorderPages(notebook.id, ids);
+    setPages(await window.api.notebooks.listPages(notebook.id));
+  };
+
+  const addPageAfterCurrent = async () => {
+    if (!notebook || !activePage) return;
+    const page = await window.api.notebooks.addPage(notebook.id, `Page ${pages.length + 1}`);
+    const ids = pages.map(p => p.id);
+    ids.splice(ids.indexOf(activePage.id) + 1, 0, page.id);
+    await window.api.notebooks.reorderPages(notebook.id, ids);
+    await load(page.id);
+  };
+
+  const duplicatePage = async (src: NotebookPage) => {
+    if (!notebook) return;
+    const copy = await window.api.notebooks.addPage(notebook.id, `${src.title} (copy)`);
+    await window.api.notebooks.updatePage(copy.id, {
+      content: src.content,
+      page_size: src.page_size,
+      background: src.background,
+      canvas_height: src.canvas_height,
+    });
+    const srcStrokes = await window.api.notebooks.listStrokes(src.id);
+    await window.api.notebooks.saveStrokes(copy.id, srcStrokes.map(s => ({ ...s, id: crypto.randomUUID(), page_id: copy.id })));
+    const ids = pages.map(p => p.id);
+    ids.splice(ids.indexOf(src.id) + 1, 0, copy.id);
+    await window.api.notebooks.reorderPages(notebook.id, ids);
+    await load(copy.id);
+  };
+
+  const deletePage = async (page: NotebookPage) => {
+    if (!confirm(`Delete "${page.title}"? This cannot be undone.`)) return;
+    try {
+      await window.api.notebooks.deletePage(page.id);
+      await load(page.id === activePage?.id ? undefined : activePage?.id);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : 'Could not delete the page');
+    }
+  };
+
+  const renamePage = async (page: NotebookPage, title: string) => {
+    const updated = await window.api.notebooks.updatePage(page.id, { title });
+    setPages(prev => prev.map(p => p.id === updated.id ? updated : p));
+    if (activePage?.id === updated.id) setActivePage(updated);
+  };
+
   if (loaded && !notebook) return <div className="page"><p>This notebook no longer exists.</p></div>;
   if (!notebook || !activePage) return <div className="page"><p>Loading…</p></div>;
 
@@ -118,6 +168,16 @@ export function NotebookEditorPage() {
       {toast && <div className="toast" onClick={() => setToast('')}>{toast}</div>}
 
       <div className="nb-editor-body">
+        <NotebookPageSidebar
+          pages={pages}
+          activeId={activePage.id}
+          onSelect={p => void selectPage(p)}
+          onAddAfterCurrent={() => void addPageAfterCurrent()}
+          onDuplicate={p => void duplicatePage(p)}
+          onDelete={p => void deletePage(p)}
+          onRename={(p, t) => void renamePage(p, t)}
+          onReorder={ids => void reorderPages(ids)}
+        />
         <div className="nb-canvas-area">
           <InkCanvas
             key={`${activePage.id}-${activePage.background}`}
@@ -136,28 +196,13 @@ export function NotebookEditorPage() {
           <NotebookMetadataPanel
             notebook={notebook}
             page={activePage}
-            pages={pages}
             courses={courses}
             showTypedNotes={showTypedNotes}
             onToggleTypedNotes={() => setShowTypedNotes(s => !s)}
             onUpdateNotebook={scheduleNotebook}
             onUpdatePage={schedulePage}
-            onSelectPage={p => void selectPage(p)}
-            onAddPage={async () => {
-              const page = await window.api.notebooks.addPage(notebook.id, `Page ${pages.length + 1}`);
-              await load(page.id);
-            }}
-            onDeletePage={async () => {
-              if (!confirm('Delete this page?')) return;
-              try {
-                await window.api.notebooks.deletePage(activePage.id);
-                await load();
-              } catch (e) {
-                setToast(e instanceof Error ? e.message : 'Could not delete the page');
-              }
-            }}
-            onOpenSourcePdf={notebook.source_document_id ? () => {
-              void openDocument(notebook.source_document_id!, navigate);
+            onOpenSourcePdf={(activePage.source_document_id ?? notebook.source_document_id) ? () => {
+              void openDocument((activePage.source_document_id ?? notebook.source_document_id)!, navigate);
             } : undefined}
             onExport={async () => {
               try {

@@ -375,12 +375,17 @@ export interface Notebook {
   course_name?: string | null;
   page_count?: number;
   is_favorite?: number;
+  is_course_default?: number;
 }
 
 export interface PdfNotebookImportPrepareResult {
   notebookId: string;
   pageId: string;
   title: string;
+  /** Set when the PDF becomes one page of an existing notebook (not a notebook of its own). */
+  pageOnly?: boolean;
+  /** Filename prefix keeping this import's page images apart from earlier imports in the same notebook. */
+  assetPrefix?: string;
 }
 
 export interface PdfNotebookImportPrepareFileResult extends PdfNotebookImportPrepareResult {
@@ -407,6 +412,7 @@ export interface NotebookPage {
   background: NotebookBackground | string;
   canvas_height: number;
   scroll_offset_y: number;
+  source_document_id?: string | null;
   created_at: string;
   updated_at: string;
 }

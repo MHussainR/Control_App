@@ -40,7 +40,7 @@ export function PdfReaderHeader({
       </div>
       <span className="pdf-save-status">{saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? '✓ Saved' : ''}</span>
       <button className="btn btn-secondary btn-sm" onClick={onFocusMode}>Focus</button>
-      {onAnnotateInNotebook && <button className="btn btn-secondary btn-sm" onClick={onAnnotateInNotebook}>Annotate in notebook</button>}
+      {onAnnotateInNotebook && <button className="btn btn-secondary btn-sm" onClick={onAnnotateInNotebook}>Open in course notebook</button>}
       {onCreateNote && <button className="btn btn-secondary btn-sm" onClick={onCreateNote}>Note from page</button>}
       {onCopySnippet && <button className="btn btn-secondary btn-sm" onClick={onCopySnippet}>Snippet → note</button>}
       <button className="btn btn-secondary btn-sm" onClick={onExport}>Export PDF</button>

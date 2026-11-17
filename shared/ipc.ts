@@ -159,6 +159,10 @@ export const IPC_CHANNELS = {
   NOTEBOOKS_IMPORT_SAVE_ASSET: 'notebooks:import:saveAsset',
   NOTEBOOKS_IMPORT_FINALIZE: 'notebooks:import:finalize',
   NOTEBOOKS_IMPORT_CANCEL: 'notebooks:import:cancel',
+  NOTEBOOKS_FOR_COURSE: 'notebooks:forCourse',
+  NOTEBOOKS_PDF_PAGE_LOOKUP: 'notebooks:pdfPage:lookup',
+  NOTEBOOKS_IMPORT_PREPARE_COURSE_PAGE: 'notebooks:import:prepareCoursePage',
+  NOTEBOOKS_IMPORT_CANCEL_PAGE: 'notebooks:import:cancelPage',
 
   PDF_LOAD_FILE: 'pdf:loadFile',
 
@@ -284,7 +288,11 @@ export interface IpcApi {
     exportMarkdown: (id: string) => Promise<string>;
     preparePdfImport: (documentId: string) => Promise<PdfNotebookImportPrepareResult>;
     preparePdfImportFromFile: () => Promise<PdfNotebookImportPrepareFileResult>;
-    saveImportAsset: (notebookId: string, pageNum: number, data: Uint8Array, ext?: string) => Promise<string>;
+    saveImportAsset: (notebookId: string, pageNum: number, data: Uint8Array, ext?: string, prefix?: string) => Promise<string>;
+    forCourse: (courseId: string) => Promise<Notebook>;
+    findPdfPage: (documentId: string) => Promise<{ notebookId: string; pageId: string } | null>;
+    preparePdfPageImport: (documentId: string) => Promise<PdfNotebookImportPrepareResult>;
+    cancelPdfPageImport: (notebookId: string, pageId: string, assetPrefix?: string) => Promise<void>;
     finalizePdfImport: (input: PdfNotebookImportFinalizeInput) => Promise<Notebook>;
     cancelPdfImport: (notebookId: string) => Promise<void>;
   };

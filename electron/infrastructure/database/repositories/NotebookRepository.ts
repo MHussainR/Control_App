@@ -42,6 +42,10 @@ export class NotebookRepository {
     const existing = this.getById(id);
     if (!existing) throw new Error('Notebook not found');
     const now = new Date().toISOString();
+    // Moving a notebook to another course (or none) means it is no longer that course's default.
+    if (input.course_id !== undefined && input.course_id !== existing.course_id) {
+      this.db.prepare('UPDATE notebooks SET is_course_default = 0 WHERE id = ?').run(id);
+    }
     this.db.prepare(
       'UPDATE notebooks SET title = ?, course_id = ?, source_document_id = ?, updated_at = ? WHERE id = ?',
     ).run(
@@ -56,6 +60,43 @@ export class NotebookRepository {
 
   delete(id: string): void {
     this.db.prepare('DELETE FROM notebooks WHERE id = ?').run(id);
+  }
+
+  getCourseNotebook(courseId: string): Notebook | null {
+    const row = this.db.prepare('SELECT id FROM notebooks WHERE course_id = ? AND is_course_default = 1').get(courseId) as { id: string } | undefined;
+    return row ? this.getById(row.id) : null;
+  }
+
+  /** Returns the course's default notebook, creating it first if the course has none yet. */
+  ensureCourseNotebook(courseId: string, courseName: string): Notebook {
+    const existing = this.getCourseNotebook(courseId);
+    if (existing) return existing;
+    const create = this.db.transaction(() => {
+      const nb = this.create({ title: `${courseName} Notebook`, course_id: courseId });
+      this.db.prepare('UPDATE notebooks SET is_course_default = 1 WHERE id = ?').run(nb.id);
+      return nb.id;
+    });
+    return this.getById(create())!;
+  }
+
+  findPageBySourceDocument(documentId: string): NotebookPage | null {
+    const row = this.db.prepare(
+      'SELECT * FROM notebook_pages WHERE source_document_id = ? ORDER BY created_at ASC LIMIT 1',
+    ).get(documentId);
+    return row ? this.mapPage(asRow(row)) : null;
+  }
+
+  /** Appends a blank page that will hold an imported PDF. */
+  addPdfPage(notebookId: string, title: string, documentId: string): NotebookPage {
+    const page = this.addPage(notebookId, title);
+    this.db.prepare("UPDATE notebook_pages SET source_document_id = ?, background = 'blank', page_size = 'full' WHERE id = ?")
+      .run(documentId, page.id);
+    return this.getPage(page.id)!;
+  }
+
+  /** Removes a page without the "keep at least one page" guard (rolling back a failed import). */
+  removePage(id: string): void {
+    this.db.prepare('DELETE FROM notebook_pages WHERE id = ?').run(id);
   }
 
   listPages(notebookId: string): NotebookPage[] {
@@ -189,6 +230,7 @@ export class NotebookRepository {
       course_name: (row.course_name as string | null) ?? null,
       page_count: Number(row.page_count ?? 0),
       is_favorite: Number(row.is_favorite ?? 0),
+      is_course_default: Number(row.is_course_default ?? 0),
     };
   }
 
@@ -203,6 +245,7 @@ export class NotebookRepository {
       background: (row.background as string | undefined) ?? 'blank',
       canvas_height: Number(row.canvas_height ?? 3369),
       scroll_offset_y: Number(row.scroll_offset_y ?? 0),
+      source_document_id: (row.source_document_id as string | null | undefined) ?? null,
       created_at: row.created_at as string,
       updated_at: row.updated_at as string,
     };

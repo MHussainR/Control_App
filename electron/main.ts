@@ -232,6 +232,7 @@ function registerIpcHandlers(): void {
       root_directory: input.root_directory ? validateCourseRoot(input.root_directory) : undefined,
     };
     const course = courses.create(resolved);
+    notebooks.ensureCourseNotebook(course.id, course.name);
     if (resolved.root_directory) {
       void indexing.indexCourse(course.id).then(() => fileWatcher.refresh());
     }
@@ -276,6 +277,7 @@ function registerIpcHandlers(): void {
       dir = validateCourseRoot(result.filePaths[0]);
     }
     const result = courseImport.importFromParent(dir);
+    ensureCourseNotebooks();
     fileWatcher.refresh();
     return result;
   });
@@ -561,8 +563,9 @@ function registerIpcHandlers(): void {
     pageNum: number,
     data: Uint8Array,
     ext = 'webp',
+    prefix?: string,
   ) => {
-    const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext);
+    const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext, prefix);
     return notebookAssets.assetUrl(notebookId, filename);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
@@ -573,6 +576,34 @@ function registerIpcHandlers(): void {
     assertSafeId(notebookId, 'notebook id');
     notebooks.delete(notebookId);
     notebookAssets.deleteNotebookAssets(notebookId);
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_FOR_COURSE, (_, courseId: string) => {
+    assertSafeId(courseId, 'course id');
+    const course = courses.getById(courseId);
+    if (!course) throw new Error('Course not found');
+    return notebooks.ensureCourseNotebook(course.id, course.name);
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_PDF_PAGE_LOOKUP, (_, documentId: string) => {
+    assertSafeId(documentId, 'document id');
+    const page = notebooks.findPageBySourceDocument(documentId);
+    return page ? { notebookId: page.notebook_id, pageId: page.id } : null;
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_COURSE_PAGE, (_, documentId: string) => {
+    assertSafeId(documentId, 'document id');
+    const doc = documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) throw new Error('PDF not available');
+    const course = courses.getById(doc.course_id);
+    if (!course) throw new Error('Course not found');
+    const nb = notebooks.ensureCourseNotebook(course.id, course.name);
+    const title = doc.filename.replace(/\.pdf$/i, '');
+    const page = notebooks.addPdfPage(nb.id, title, documentId);
+    return { notebookId: nb.id, pageId: page.id, title, pageOnly: true, assetPrefix: page.id.replace(/-/g, '').slice(0, 12) };
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL_PAGE, (_, notebookId: string, pageId: string, assetPrefix?: string) => {
+    assertSafeId(notebookId, 'notebook id');
+    assertSafeId(pageId, 'page id');
+    notebooks.removePage(pageId);
+    if (assetPrefix) notebookAssets.deletePrefixedAssets(notebookId, assetPrefix);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
     const nb = notebooks.getById(id);
@@ -599,6 +630,17 @@ function registerIpcHandlers(): void {
   handle(IPC_CHANNELS.SESSIONS_STOP, (_, id: string) => sessions.stop(id));
   handle(IPC_CHANNELS.SESSIONS_PAUSE, (_, id: string) => sessions.pause(id));
   handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
+}
+
+/** Make sure every course owns its default notebook (covers courses created before this existed). */
+function ensureCourseNotebooks(): void {
+  for (const course of courses.list()) {
+    try {
+      notebooks.ensureCourseNotebook(course.id, course.name);
+    } catch (err) {
+      logger.error('Could not create course notebook', { course: course.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 }
 
 /** Re-index every course folder on startup so files added/removed while the app was closed show up. */
@@ -642,6 +684,7 @@ app.whenReady().then(() => {
       }
       return reply(new Response('Not found', { status: 404 }));
     });
+    ensureCourseNotebooks();
     registerIpcHandlers();
     createWindow();
     fileWatcher.start();

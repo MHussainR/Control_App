@@ -56,6 +56,11 @@ export function CourseDetailPage() {
 
   if (!course) return <div className="page"><p>Loading…</p></div>;
 
+  const openCourseNotebook = async () => {
+    const nb = await window.api.notebooks.forCourse(course.id);
+    navigate(`/notebooks/${nb.id}`);
+  };
+
   const handleDelete = async () => {
     if (!confirm(
       `Delete "${course.name}"?\n\n` +
@@ -84,6 +89,7 @@ export function CourseDetailPage() {
           {course.root_directory && (
             <button className="btn btn-secondary" onClick={() => window.api.documents.openDirectory(course.id)}>Open Directory</button>
           )}
+          <button className="btn btn-primary" onClick={openCourseNotebook}>Course notebook</button>
           <button className="btn btn-secondary" onClick={async () => { await window.api.courses.rescan(course.id); }}>Rescan</button>
           <button className="btn btn-secondary" onClick={() => setShowEdit(true)}>Edit</button>
           <button className="btn btn-danger" onClick={handleDelete}>Delete</button>

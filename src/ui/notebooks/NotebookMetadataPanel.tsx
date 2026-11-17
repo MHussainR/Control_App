@@ -5,7 +5,6 @@ import { formatDate } from '../../utils/format';
 interface NotebookMetadataPanelProps {
   notebook: Notebook;
   page: NotebookPage;
-  pages: NotebookPage[];
   courses: CourseWithStats[];
   showTypedNotes: boolean;
   onToggleTypedNotes: () => void;
@@ -18,16 +17,13 @@ interface NotebookMetadataPanelProps {
     canvas_height?: number;
     scroll_offset_y?: number;
   }) => void;
-  onSelectPage: (page: NotebookPage) => void;
-  onAddPage: () => void;
-  onDeletePage: () => void;
   onExport: () => void;
   onOpenSourcePdf?: () => void;
 }
 
 export function NotebookMetadataPanel({
-  notebook, page, pages, courses, showTypedNotes, onToggleTypedNotes,
-  onUpdateNotebook, onUpdatePage, onSelectPage, onAddPage, onDeletePage, onExport, onOpenSourcePdf,
+  notebook, page, courses, showTypedNotes, onToggleTypedNotes,
+  onUpdateNotebook, onUpdatePage, onExport, onOpenSourcePdf,
 }: NotebookMetadataPanelProps) {
   return (
     <aside className="nb-metadata">
@@ -39,7 +35,7 @@ export function NotebookMetadataPanel({
         onChange={e => onUpdateNotebook({ title: e.target.value })}
       />
 
-      {notebook.source_document_id && onOpenSourcePdf && (
+      {(page.source_document_id || notebook.source_document_id) && onOpenSourcePdf && (
         <div style={{ marginBottom: 8 }}>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenSourcePdf}>
             Open source PDF
@@ -98,23 +94,6 @@ export function NotebookMetadataPanel({
         <span>Updated {formatDate(page.updated_at)}</span>
       </div>
 
-      <label className="form-label">Pages ({pages.length})</label>
-      <div className="nb-page-list">
-        {pages.map((p, i) => (
-          <button
-            key={p.id}
-            type="button"
-            className={`nb-page-pill ${p.id === page.id ? 'active' : ''}`}
-            onClick={() => onSelectPage(p)}
-          >
-            {i + 1}. {p.title}
-          </button>
-        ))}
-      </div>
-      <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%', marginTop: 6 }} onClick={onAddPage}>
-        + Add page
-      </button>
-
       <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%', marginTop: 12 }} onClick={onToggleTypedNotes}>
         {showTypedNotes ? 'Hide typed notes' : 'Typed notes'}
       </button>
@@ -130,15 +109,6 @@ export function NotebookMetadataPanel({
 
       <div className="nb-metadata-actions">
         <button type="button" className="btn btn-secondary btn-sm" style={{ width: '100%' }} onClick={onExport}>Export</button>
-        <button
-          type="button"
-          className="btn btn-danger btn-sm"
-          style={{ width: '100%' }}
-          disabled={pages.length < 2}
-          onClick={onDeletePage}
-        >
-          Delete page
-        </button>
       </div>
     </aside>
   );
