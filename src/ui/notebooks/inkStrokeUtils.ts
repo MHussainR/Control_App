@@ -102,3 +102,69 @@ export function isLockedStroke(stroke: PageStroke): boolean {
 export function hitStrokeAt(strokes: PageStroke[], x: number, y: number): PageStroke | null {
   return [...strokes].reverse().find(s => !isLockedStroke(s) && hitTestAnnotation(asInkAnnotation(s), x, y)) ?? null;
 }
+
+/** Vertical extent of every locked PDF page image, in normalised canvas units. */
+export function lockedImageSpans(strokes: PageStroke[]): { top: number; bottom: number }[] {
+  const spans: { top: number; bottom: number }[] = [];
+  for (const s of strokes) {
+    if (!isLockedStroke(s)) continue;
+    try {
+      const d = parseAnnotationData(s.data);
+      if (typeof d.y === 'number' && typeof d.h === 'number') spans.push({ top: d.y, bottom: d.y + d.h });
+    } catch {
+      // ignore malformed stroke
+    }
+  }
+  return spans;
+}
+
+/**
+ * Snaps an insertion line (normalised y) so it never cuts through an imported PDF page:
+ * inside a page image it moves to that image's nearest edge; near an edge it sticks to it.
+ */
+export function snapInsertionY(strokes: PageStroke[], yNorm: number, canvasHeightPx: number): number {
+  const stick = 24 / canvasHeightPx;
+  for (const { top, bottom } of lockedImageSpans(strokes)) {
+    if (yNorm > top && yNorm < bottom) return yNorm - top < bottom - yNorm ? top : bottom;
+    if (Math.abs(yNorm - top) <= stick) return top;
+    if (Math.abs(yNorm - bottom) <= stick) return bottom;
+  }
+  return yNorm;
+}
+
+/**
+ * Inserts `extraPx` of blank canvas at `yNorm`. Strokes are stored normalised to the canvas
+ * height, so everything is re-mapped to the taller canvas and content below the line moves down.
+ */
+export function insertSpaceInStrokes(
+  strokes: PageStroke[],
+  yNorm: number,
+  canvasHeightPx: number,
+  extraPx: number,
+): { strokes: PageStroke[]; canvasHeightPx: number } {
+  const newH = canvasHeightPx + extraPx;
+  const f = (y: number) => (y <= yNorm ? (y * canvasHeightPx) / newH : (y * canvasHeightPx + extraPx) / newH);
+  const next = strokes.map(stroke => {
+    try {
+      const data = parseAnnotationData(stroke.data);
+      if (Array.isArray(data.points)) {
+        data.points = (data.points as StrokePoint[]).map(p => ({ ...p, y: f(p.y) }));
+      } else if (stroke.type === 'image' && typeof data.y === 'number' && typeof data.h === 'number') {
+        const top = f(data.y);
+        data.h = f(data.y + data.h) - top;
+        data.y = top;
+      } else if (typeof data.y === 'number') {
+        data.y = f(data.y);
+      } else if (typeof data.y1 === 'number' && typeof data.y2 === 'number') {
+        data.y1 = f(data.y1);
+        data.y2 = f(data.y2);
+      } else {
+        return stroke;
+      }
+      return { ...stroke, data: wrapAnnotationData(data), updated_at: new Date().toISOString() };
+    } catch {
+      return stroke;
+    }
+  });
+  return { strokes: next, canvasHeightPx: newH };
+}

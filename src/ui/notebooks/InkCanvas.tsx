@@ -16,15 +16,24 @@ import {
   asInkAnnotation,
   cloneStrokesForPaste,
   hitStrokeAt,
+  insertSpaceInStrokes,
+  snapInsertionY,
   isLockedStroke,
   normRect,
   strokeInMarquee,
   translateStroke,
 } from './inkStrokeUtils';
 
-type InkTool = ReaderTool | 'line' | 'rect' | 'text';
+type InkTool = ReaderTool | 'line' | 'rect' | 'text' | 'space';
 
 const TOOLS: InkTool[] = ['select', 'pen', 'highlighter', 'line', 'rect', 'text', 'eraser', 'pan'];
+
+/** Blank space the "space" tool inserts, in canvas px. */
+const SPACE_SIZES = [
+  { label: 'Small', px: 300 },
+  { label: 'Half page', px: 560 },
+  { label: 'Full page', px: 1123 },
+];
 
 export interface InkCanvasProps {
   pageId?: string;
@@ -83,6 +92,9 @@ export function InkCanvas({
   const [current, setCurrent] = useState<StrokePoint[]>([]);
   const [shape, setShape] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
   const [marquee, setMarquee] = useState<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const [spacePx, setSpacePx] = useState(SPACE_SIZES[1].px);
+  const [spaceGuide, setSpaceGuide] = useState<number | null>(null);
+  const lastInsert = useRef<{ before: PageStroke[]; beforeH: number; after: PageStroke[] } | null>(null);
   const drawing = useRef(false);
   const marqueeMode = useRef(false);
   const dragOffset = useRef<StrokePoint | null>(null);
@@ -272,6 +284,15 @@ export function InkCanvas({
   }, [strokes, selectedIds]);
 
   const undo = () => {
+    const ins = lastInsert.current;
+    if (ins && strokesRef.current === ins.after) {
+      lastInsert.current = null;
+      setStrokes(ins.before);
+      persist(ins.before);
+      setCanvasHeight(ins.beforeH);
+      onCanvasHeightChange?.(ins.beforeH);
+      return;
+    }
     setStrokes(prev => {
       const next = prev.slice(0, -1);
       persist(next);
@@ -359,6 +380,18 @@ export function InkCanvas({
           e.currentTarget.setPointerCapture(e.pointerId);
           const pt = norm(e);
 
+          if (tool === 'space') {
+            const y = snapInsertionY(strokes, pt.y, H);
+            const result = insertSpaceInStrokes(strokes, y, H, spacePx);
+            lastInsert.current = { before: strokes, beforeH: H, after: result.strokes };
+            setStrokes(result.strokes);
+            persist(result.strokes);
+            setCanvasHeight(result.canvasHeightPx);
+            onCanvasHeightChange?.(result.canvasHeightPx);
+            setSpaceGuide(null);
+            return;
+          }
+
           if (tool === 'select') {
             const hit = hitStrokeAt(strokes, pt.x, pt.y);
             if (hit) {
@@ -401,6 +434,10 @@ export function InkCanvas({
           setCurrent([pt]);
         }}
         onPointerMove={e => {
+          if (tool === 'space') {
+            setSpaceGuide(snapInsertionY(strokes, norm(e).y, H));
+            return;
+          }
           if (!drawing.current) return;
           const pt = norm(e);
 
@@ -458,6 +495,12 @@ export function InkCanvas({
           addStroke(tool === 'highlighter' ? 'highlighter' : 'stroke', wrapAnnotationData({ points: pts }), maxY);
         }}
       >
+        {tool === 'space' && spaceGuide !== null && (
+          <g pointerEvents="none">
+            <line x1={0} x2={renderW} y1={spaceGuide * H} y2={spaceGuide * H} stroke="var(--accent)" strokeWidth={2} strokeDasharray="8 6" />
+            <rect x={0} y={spaceGuide * H} width={renderW} height={spacePx} fill="var(--accent)" fillOpacity={0.08} />
+          </g>
+        )}
         {strokes.map(s => renderAnnotationSvg(asInkAnnotation(s), renderW, H, selectedIds.has(s.id)))}
         {current.length > 1 && (
           <path
@@ -510,6 +553,28 @@ export function InkCanvas({
         {TOOLS.map(t => (
           <button key={t} type="button" className={`tool-btn ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}>{t}</button>
         ))}
+        {variant === 'scroll' && (
+          <>
+            <button
+              type="button"
+              className={`tool-btn ${tool === 'space' ? 'active' : ''}`}
+              title="Insert blank space: click where new room should open up; content below moves down"
+              onClick={() => setTool('space')}
+            >
+              + space
+            </button>
+            {tool === 'space' && (
+              <select
+                className="form-select"
+                style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+                value={spacePx}
+                onChange={e => setSpacePx(Number(e.target.value))}
+              >
+                {SPACE_SIZES.map(sz => <option key={sz.px} value={sz.px}>{sz.label}</option>)}
+              </select>
+            )}
+          </>
+        )}
         <div className="sep" />
         {colorSwatches.map(c => (
           <button
