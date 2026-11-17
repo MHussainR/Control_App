@@ -65,7 +65,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ### Build from source
 
-Requirements: Linux, Node.js 20+, npm, and build tools for native modules (`build-essential`, `python3`).
+Requirements: Linux, Node.js 22+, npm, and build tools for native modules (`build-essential`, `python3`).
 
 ```bash
 git clone https://github.com/MHussainR/Control_App.git

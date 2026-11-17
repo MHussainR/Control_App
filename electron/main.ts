@@ -70,7 +70,7 @@ protocol.registerSchemesAsPrivileged([
       standard: true,
       secure: true,
       supportFetchAPI: true,
-      bypassCSP: true,
+      corsEnabled: true,
       stream: true,
     },
   },
@@ -179,6 +179,20 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
 
 /** Files the user picked through a native dialog this run; the only arbitrary paths the renderer may read. */
 const userSelectedPdfPaths = new Set<string>();
+
+/**
+ * The renderer (origin `null` when loaded from file://, or the Vite dev origin) fetches PDFs and
+ * notebook images from the custom protocol. Allow exactly those origins, nobody else.
+ */
+function withCors(request: Request, response: Response): Response {
+  const origin = request.headers.get('origin');
+  const allowed = origin === 'null' || origin === DEV_ORIGIN;
+  if (!allowed || !origin) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Access-Control-Allow-Origin', origin);
+  headers.set('Vary', 'Origin');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 
 function validateCourseRoot(raw: string): string {
   const dir = expandPath(raw);
@@ -595,25 +609,26 @@ app.whenReady().then(() => {
 
   try {
     initServices();
-    protocol.handle('mastersos', (request) => {
+    protocol.handle('mastersos', async (request) => {
       const url = new URL(request.url);
+      const reply = (res: Response | Promise<Response>) => Promise.resolve(res).then(r => withCors(request, r));
       if (url.hostname === 'pdf') {
         const documentId = decodeURIComponent(url.pathname.replace(/^\//, ''));
         const doc = documents.getById(documentId);
         if (!doc || doc.is_missing || !fs.existsSync(doc.path)) {
-          return new Response('Not found', { status: 404 });
+          return reply(new Response('Not found', { status: 404 }));
         }
-        return net.fetch(pathToFileURL(doc.path).href);
+        return reply(net.fetch(pathToFileURL(doc.path).href));
       }
       if (url.hostname === 'asset') {
         const parts = url.pathname.split('/').filter(Boolean);
         const notebookId = decodeURIComponent(parts[0] ?? '');
         const filename = decodeURIComponent(parts[1] ?? '');
         const filePath = notebookAssets.resolveAssetPath(notebookId, filename);
-        if (!filePath) return new Response('Not found', { status: 404 });
-        return net.fetch(pathToFileURL(filePath).href);
+        if (!filePath) return reply(new Response('Not found', { status: 404 }));
+        return reply(net.fetch(pathToFileURL(filePath).href));
       }
-      return new Response('Not found', { status: 404 });
+      return reply(new Response('Not found', { status: 404 }));
     });
     registerIpcHandlers();
     createWindow();

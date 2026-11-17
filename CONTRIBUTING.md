@@ -10,7 +10,7 @@ Thanks for your interest in ControlDesk! It is a local-first Linux desktop works
 
 ## Getting started
 
-Requirements: Linux, Node.js 20+, npm, and build tools for native modules (`build-essential`, `python3`).
+Requirements: Linux, Node.js 22+, npm, and build tools for native modules (`build-essential`, `python3`).
 
 ```bash
 git clone https://github.com/MHussainR/Control_App.git

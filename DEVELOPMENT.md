@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - Linux desktop environment
 - Build tools for native modules (`build-essential`, `python3`)
 
@@ -77,7 +77,9 @@ Structured JSON logs written to `~/.config/masters-os/logs/masters-os-YYYY-MM-DD
 
 **Phase 2 (implemented):** Internal PDF reader, annotations, bookmarks, page notes, export, workspace restore.
 
-**Phase 3 (implemented):** Markdown notes with math, notebooks with handwriting pages, PDF links/backlinks, study sessions, search across notes.
+**Phase 3 (mostly implemented):** Markdown notes with math, notebooks with a handwriting canvas and PDF import, PDF links/backlinks, study sessions, search across notes.
+
+**Phase 3 items still open:** deep links and source references, a course knowledge view, a calendar view, note version history, and print support.
 
 **Not yet implemented (Phase 4+):**
 - Control-system calculators / MATLAB / Python

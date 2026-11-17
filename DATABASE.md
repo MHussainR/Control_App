@@ -4,7 +4,7 @@ ControlDesk uses SQLite with WAL mode and foreign-key enforcement.
 
 **Location**: `~/.config/masters-os/masters-os.sqlite` (Electron userData path)
 
-## Tables (Phase 1)
+## Tables (Phase 1 — foundation)
 
 ### courses
 
@@ -66,14 +66,48 @@ Files detected by the watcher that await user confirmation before indexing.
 
 Key-value store for application preferences.
 
+## Tables (Phase 2 — PDF reader)
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `document_reading_state` | Last page, zoom and scroll per document | `document_id` PK → documents (cascade), `last_page`, `zoom_level`, `scroll_x`, `scroll_y` |
+| `annotations` | Ink and shapes drawn on PDF pages | `document_id`, `page`, `type`, `color`, `width`, `opacity`, `data` (JSON, normalised page coordinates) |
+| `bookmarks` | Named page bookmarks | `document_id`, `page`, `title`, `note` |
+| `page_notes` | One text note per PDF page | `document_id`, `page`, `content`; unique per (document, page) |
+
+Annotation `type` is one of `stroke`, `highlighter`, `text`, `line`, `arrow`, `rect`, `ellipse`. The original PDF file is never modified.
+
+## Tables (Phase 3 — notes, notebooks, study)
+
+| Table | Purpose | Key columns |
+|-------|---------|-------------|
+| `notes` | Markdown notes with LaTeX | `title`, `content`, `course_id` (set null on delete), `type` (`markdown`, `handwritten`, `mixed`), `is_favorite` |
+| `note_strokes` | Ink layer on a note | `note_id` → notes (cascade), plus the same stroke columns as `annotations` |
+| `note_links` | Links from a note to a document, note, task or notebook | `note_id`, `target_type`, `target_id`, `page`, `snippet` |
+| `notebooks` | Handwritten notebooks | `title`, `course_id`, `is_favorite`, `source_document_id` (PDF the notebook was imported from, set null on delete) |
+| `notebook_pages` | Pages of a notebook | `notebook_id` → notebooks (cascade), `page_index`, `page_size`, `background`, `canvas_height`, `scroll_offset_y` |
+| `page_strokes` | Ink, shapes and images on a notebook page | `page_id` → notebook_pages (cascade), `type`, `color`, `width`, `opacity`, `data` (JSON) |
+| `study_sessions` | Timed study sessions | `course_id`, `document_id`, `note_id`, `notebook_id`, `started_at`, `ended_at`, `duration_seconds`, `activity_type`, `is_paused`, `paused_seconds` |
+
+`tasks` also gained `document_id`, `note_id` and `page` so a task can point at a specific place in a document or note. A notebook always keeps at least one page. Stroke `type` additionally allows `image` (imported PDF pages and pasted images); the image files live in `~/.config/masters-os/notebook-assets/<notebook id>/`.
+
 ## Migrations
 
-Migrations live in `electron/infrastructure/database/migrations/`. Applied once on first launch. Future phases add new migration files (002, 003, …) without destructive recreation.
+Migrations live in `electron/infrastructure/database/migrations/` and are applied once, in order, on launch. A released migration is never edited; schema changes are always a new file.
+
+| File | Adds |
+|------|------|
+| `001_initial.sql` | courses, documents, tasks, tags, pending files, settings |
+| `002_pdf_features.sql` | reading state, annotations, bookmarks, page notes |
+| `003_notes_study.sql` | notes, notebooks, pages, strokes, note links, study sessions |
+| `004_note_strokes.sql` | ink layer for notes |
+| `005_phase3_polish.sql` | page size and background, session pause tracking, task page, favorites |
+| `006_notebook_canvas.sql` | semi-infinite canvas: `canvas_height`, `scroll_offset_y` |
+| `007_image_strokes.sql` | allows `image` strokes (rebuilds `page_strokes` and `note_strokes`) |
+| `008_notebook_pdf_import.sql` | `notebooks.source_document_id` for PDF-to-notebook import |
 
 ## Planned Tables (Future Phases)
 
-- `notes`, `notebooks`, `annotations` (Phase 2–3)
-- `study_sessions` (Phase 3)
 - `papers`, `citations`, `research_projects` (Phase 5)
 - `experiments`, `datasets` (Phase 4–5)
 
