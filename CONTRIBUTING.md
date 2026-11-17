@@ -21,6 +21,37 @@ npm run electron:dev
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the workflow and [ARCHITECTURE.md](ARCHITECTURE.md) for how the main process, IPC bridge and UI fit together.
 
+## Branches and workflow
+
+| Branch | Purpose |
+|--------|---------|
+| `main` | Always releasable. Protected: changes arrive only through a pull request from `dev` (or a hotfix). Releases are tagged here. |
+| `dev` | Integration branch. Protected: all feature work is merged here through pull requests. |
+| `feature/<short-name>` | A new feature. Branch from `dev`, open the PR back into `dev`. |
+| `fix/<short-name>` | A bug fix. Branch from `dev`, PR into `dev`. |
+| `docs/…`, `chore/…`, `test/…` | Documentation, tooling and test-only changes, same flow as above. |
+| `hotfix/<short-name>` | An urgent fix for released code. Branch from `main`, PR into `main`, then merge `main` back into `dev`. |
+
+Day to day:
+
+```bash
+git switch dev
+git pull
+git switch -c feature/transfer-function-editor
+# ... commit your work ...
+git push -u origin feature/transfer-function-editor
+# open a pull request into dev
+```
+
+Rules of thumb:
+
+- Never commit directly to `main` or `dev`.
+- Keep branches short-lived and focused on one change; update from `dev` before you open the PR (`git merge dev`).
+- Squash-merge feature and fix PRs into `dev` to keep history readable.
+- To release, open a pull request from `dev` into `main` and use a **merge commit** (not squash) so `dev` and `main` share history. Then tag `main` (`git tag vX.Y.Z`, `git push origin vX.Y.Z`); the Release workflow builds the installers and prepares a draft release. The tag must match the version in `package.json`.
+
+Protection rules are described in [.github/rulesets/README.md](.github/rulesets/README.md).
+
 ## Before you open a pull request
 
 Run all of these; CI runs them too:
@@ -35,10 +66,11 @@ npm run build
 
 ## Pull requests
 
-1. Open an issue first for larger changes so we can agree on the approach.
-2. Keep each PR focused on one change.
-3. Add or update tests, especially for validation, file handling and anything security-related (`tests/security.test.ts`).
-4. Use conventional commit prefixes:
+1. Target the `dev` branch (see above).
+2. Open an issue first for larger changes so we can agree on the approach.
+3. Keep each PR focused on one change.
+4. Add or update tests, especially for validation, file handling and anything security-related (`tests/security.test.ts`).
+5. Use conventional commit prefixes:
 
    ```
    feat: add course management
@@ -47,7 +79,7 @@ npm run build
    docs: update architecture
    ```
 
-5. Fill in the pull request template.
+6. Fill in the pull request template.
 
 ## Adding a feature
 

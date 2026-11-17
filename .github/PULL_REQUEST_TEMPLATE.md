@@ -1,3 +1,5 @@
+<!-- Feature and fix PRs target `dev`. Only releases (dev -> main) and hotfixes target `main`. -->
+
 ## What does this change?
 
 <!-- A short description and the reason for it. Link the issue if there is one: Fixes #123 -->
