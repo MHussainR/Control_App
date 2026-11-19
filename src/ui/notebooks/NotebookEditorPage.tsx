@@ -18,6 +18,13 @@ export function NotebookEditorPage() {
   const [courses, setCourses] = useState<CourseWithStats[]>([]);
   const [showTypedNotes, setShowTypedNotes] = useState(false);
   const [showMeta, setShowMeta] = useState(true);
+  const [showPages, setShowPagesState] = useState(() => {
+    try { return localStorage.getItem('controldesk.notebook.showPages') !== '0'; } catch { return true; }
+  });
+  const setShowPages = (show: boolean) => {
+    setShowPagesState(show);
+    try { localStorage.setItem('controldesk.notebook.showPages', show ? '1' : '0'); } catch { /* not remembered */ }
+  };
   const [toast, setToast] = useState('');
   const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -64,6 +71,9 @@ export function NotebookEditorPage() {
     background?: string;
     canvas_height?: number;
     scroll_offset_y?: number;
+    grid_cols?: number;
+    grid_rows?: number;
+    bg_size?: number;
   }) => {
     if (!activePage) return;
     const next = { ...activePage, ...input };
@@ -93,6 +103,10 @@ export function NotebookEditorPage() {
 
   const handleCanvasHeight = (height: number) => {
     schedulePage({ canvas_height: height });
+  };
+
+  const handleGridChange = (cols: number, rows: number) => {
+    schedulePage({ grid_cols: cols, grid_rows: rows });
   };
 
   const handleScrollOffset = (offset: number) => {
@@ -127,6 +141,9 @@ export function NotebookEditorPage() {
       page_size: src.page_size,
       background: src.background,
       canvas_height: src.canvas_height,
+      grid_cols: src.grid_cols,
+      grid_rows: src.grid_rows,
+      bg_size: src.bg_size,
     });
     const srcStrokes = await window.api.notebooks.listStrokes(src.id);
     await window.api.notebooks.saveStrokes(copy.id, srcStrokes.map(s => ({ ...s, id: crypto.randomUUID(), page_id: copy.id })));
@@ -155,10 +172,20 @@ export function NotebookEditorPage() {
   if (loaded && !notebook) return <div className="page"><p>This notebook no longer exists.</p></div>;
   if (!notebook || !activePage) return <div className="page"><p>Loading…</p></div>;
 
+  const isGridPage = (activePage.grid_cols ?? 0) > 0;
+
   return (
     <div className="nb-editor">
       <header className="nb-editor-header">
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => navigate('/notebooks')}>← Notebooks</button>
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={() => setShowPages(!showPages)}
+          title="Show or hide the page list"
+        >
+          {showPages ? '« Pages' : '» Pages'}
+        </button>
         <span className="nb-editor-title">{notebook.title}</span>
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowMeta(s => !s)}>
           {showMeta ? 'Hide panel' : 'Metadata'}
@@ -168,7 +195,7 @@ export function NotebookEditorPage() {
       {toast && <div className="toast" onClick={() => setToast('')}>{toast}</div>}
 
       <div className="nb-editor-body">
-        <NotebookPageSidebar
+        {showPages && <NotebookPageSidebar
           pages={pages}
           activeId={activePage.id}
           onSelect={p => void selectPage(p)}
@@ -177,7 +204,7 @@ export function NotebookEditorPage() {
           onDelete={p => void deletePage(p)}
           onRename={(p, t) => void renamePage(p, t)}
           onReorder={ids => void reorderPages(ids)}
-        />
+        />}
         <div className="nb-canvas-area">
           <InkCanvas
             key={`${activePage.id}-${activePage.background}`}
@@ -185,9 +212,13 @@ export function NotebookEditorPage() {
             initialStrokes={strokes}
             pageSize={activePage.page_size}
             background={activePage.background}
+            bgSize={activePage.bg_size}
             canvasHeight={activePage.canvas_height}
             scrollOffsetY={activePage.scroll_offset_y}
-            variant="scroll"
+            variant={isGridPage ? 'grid' : 'scroll'}
+            gridCols={activePage.grid_cols}
+            gridRows={activePage.grid_rows}
+            onGridChange={handleGridChange}
             onCanvasHeightChange={handleCanvasHeight}
             onScrollOffsetChange={handleScrollOffset}
           />

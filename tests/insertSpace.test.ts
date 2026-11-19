@@ -43,3 +43,47 @@ describe('snapInsertionY', () => {
     expect(snapInsertionY([], 0.33, 2000)).toBe(0.33);
   });
 });
+
+import { rescaleStrokesForGrowth } from '../src/ui/notebooks/inkStrokeUtils';
+import { layoutPdfOnSheets } from '../src/utils/pdfNotebookLayout';
+
+describe('rescaleStrokesForGrowth', () => {
+  it('keeps pixel positions when sheets are added', () => {
+    const t = stroke('text', { x: 0.5, y: 0.5, content: 'a' }); // (1191px, 561px) on 3x1 A4 = 2382x1123
+    const r = rescaleStrokesForGrowth([t], { w: 2382, h: 1123 }, { w: 3176, h: 2246 });
+    expect(px(r[0], 'x', 3176)).toBeCloseTo(1191);
+    expect(px(r[0], 'y', 2246)).toBeCloseTo(561.5);
+  });
+});
+
+describe('layoutPdfOnSheets', () => {
+  it('uses A4 portrait sheets, 3 across, with one slide per row at the top-left of the first sheet', () => {
+    const g = layoutPdfOnSheets([1.78, 1.78, 1.78, 1.78], 3);
+    expect(g.pageSize).toBe('a4');
+    expect(g.cols).toBe(3);
+    expect(g.rows).toBe(4);
+    g.layouts.forEach((l, i) => {
+      expect(l.x * g.canvasWidthPx).toBeCloseTo(24); // left edge of the row's first sheet
+      expect(l.y * g.canvasHeightPx).toBeCloseTo(i * 1123 + 24); // top of its own row
+      expect((l.x + l.w) * g.canvasWidthPx).toBeLessThanOrEqual(794); // stays on the first sheet
+    });
+  });
+  it('keeps every page in its true aspect ratio', () => {
+    const g = layoutPdfOnSheets([0.707, 1.5], 3);
+    for (const [i, aspect] of [0.707, 1.5].entries()) {
+      const l = g.layouts[i];
+      expect((l.w * g.canvasWidthPx) / (l.h * g.canvasHeightPx)).toBeCloseTo(aspect, 2);
+    }
+  });
+});
+
+describe('slide size on a sheet', () => {
+  it('never takes more than half of the sheet height, leaving the lower half free', () => {
+    for (const aspect of [16 / 9, 4 / 3, 0.707]) {
+      const g = layoutPdfOnSheets([aspect], 3);
+      const l = g.layouts[0];
+      expect(l.h * g.canvasHeightPx).toBeLessThanOrEqual(1123 * 0.5 + 0.5);
+      expect((l.y + l.h) * g.canvasHeightPx).toBeLessThanOrEqual(1123 * 0.5 + 24.5);
+    }
+  });
+});

@@ -280,6 +280,9 @@ export interface IpcApi {
       background?: string;
       canvas_height?: number;
       scroll_offset_y?: number;
+      grid_cols?: number;
+      grid_rows?: number;
+      bg_size?: number;
     }) => Promise<NotebookPage>;
     deletePage: (id: string) => Promise<void>;
     reorderPages: (notebookId: string, pageIds: string[]) => Promise<void>;

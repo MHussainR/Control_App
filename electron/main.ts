@@ -35,6 +35,9 @@ import type { AnnotationSaveInput } from '../shared/ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Use Wayland natively when the session is Wayland: only then does Chromium receive touchpad pinch gestures.
+app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+
 let mainWindow: BrowserWindow | null = null;
 let db: AppDatabase;
 let courses: CourseRepository;
@@ -140,6 +143,8 @@ function createWindow(): void {
     },
   });
 
+  // Never let Chromium zoom the whole app on pinch; the notebook canvas handles its own zoom.
+  mainWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
@@ -520,6 +525,9 @@ function registerIpcHandlers(): void {
     background?: string;
     canvas_height?: number;
     scroll_offset_y?: number;
+    grid_cols?: number;
+    grid_rows?: number;
+    bg_size?: number;
   }) => notebooks.updatePage(id, input));
   handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
   handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
@@ -569,7 +577,7 @@ function registerIpcHandlers(): void {
     return notebookAssets.assetUrl(notebookId, filename);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
-    notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes);
+    notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes, input.grid);
     return notebooks.getById(input.notebookId);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, (_, notebookId: string) => {

@@ -132,6 +132,40 @@ export function snapInsertionY(strokes: PageStroke[], yNorm: number, canvasHeigh
   return yNorm;
 }
 
+type CoordMap = (v: number) => number;
+
+/** Re-maps every normalised coordinate of a stroke (x through `fx`, y through `fy`). */
+function mapStrokeCoords(stroke: PageStroke, fx: CoordMap, fy: CoordMap): PageStroke {
+  try {
+    const data = parseAnnotationData(stroke.data);
+    if (Array.isArray(data.points)) {
+      data.points = (data.points as StrokePoint[]).map(p => ({ ...p, x: fx(p.x), y: fy(p.y) }));
+    } else if (stroke.type === 'image' && typeof data.x === 'number' && typeof data.y === 'number'
+      && typeof data.w === 'number' && typeof data.h === 'number') {
+      const x = fx(data.x);
+      const y = fy(data.y);
+      data.w = fx(data.x + data.w) - x;
+      data.h = fy(data.y + data.h) - y;
+      data.x = x;
+      data.y = y;
+    } else if (typeof data.x === 'number' && typeof data.y === 'number') {
+      data.x = fx(data.x);
+      data.y = fy(data.y);
+    } else if (typeof data.x1 === 'number' && typeof data.y1 === 'number'
+      && typeof data.x2 === 'number' && typeof data.y2 === 'number') {
+      data.x1 = fx(data.x1);
+      data.x2 = fx(data.x2);
+      data.y1 = fy(data.y1);
+      data.y2 = fy(data.y2);
+    } else {
+      return stroke;
+    }
+    return { ...stroke, data: wrapAnnotationData(data), updated_at: new Date().toISOString() };
+  } catch {
+    return stroke;
+  }
+}
+
 /**
  * Inserts `extraPx` of blank canvas at `yNorm`. Strokes are stored normalised to the canvas
  * height, so everything is re-mapped to the taller canvas and content below the line moves down.
@@ -144,27 +178,18 @@ export function insertSpaceInStrokes(
 ): { strokes: PageStroke[]; canvasHeightPx: number } {
   const newH = canvasHeightPx + extraPx;
   const f = (y: number) => (y <= yNorm ? (y * canvasHeightPx) / newH : (y * canvasHeightPx + extraPx) / newH);
-  const next = strokes.map(stroke => {
-    try {
-      const data = parseAnnotationData(stroke.data);
-      if (Array.isArray(data.points)) {
-        data.points = (data.points as StrokePoint[]).map(p => ({ ...p, y: f(p.y) }));
-      } else if (stroke.type === 'image' && typeof data.y === 'number' && typeof data.h === 'number') {
-        const top = f(data.y);
-        data.h = f(data.y + data.h) - top;
-        data.y = top;
-      } else if (typeof data.y === 'number') {
-        data.y = f(data.y);
-      } else if (typeof data.y1 === 'number' && typeof data.y2 === 'number') {
-        data.y1 = f(data.y1);
-        data.y2 = f(data.y2);
-      } else {
-        return stroke;
-      }
-      return { ...stroke, data: wrapAnnotationData(data), updated_at: new Date().toISOString() };
-    } catch {
-      return stroke;
-    }
-  });
-  return { strokes: next, canvasHeightPx: newH };
+  return { strokes: strokes.map(s => mapStrokeCoords(s, v => v, f)), canvasHeightPx: newH };
+}
+
+/**
+ * Re-maps strokes after the canvas grew from `old` to `next` pixels. The top-left corner stays
+ * anchored, so every stroke keeps its exact pixel position on the sheets.
+ */
+export function rescaleStrokesForGrowth(
+  strokes: PageStroke[],
+  old: { w: number; h: number },
+  next: { w: number; h: number },
+): PageStroke[] {
+  if (old.w === next.w && old.h === next.h) return strokes;
+  return strokes.map(s => mapStrokeCoords(s, x => (x * old.w) / next.w, y => (y * old.h) / next.h));
 }

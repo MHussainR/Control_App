@@ -56,3 +56,32 @@ describe('course default notebook', () => {
     expect(notebooks.findPageBySourceDocument(doc.id)).toBeNull();
   });
 });
+
+describe('notebook sheet grid', () => {
+  it('new pages start as 3 sheets wide and can be expanded or made legacy', () => {
+    const db = createTestDb();
+    const courses = new CourseRepository(db);
+    const notebooks = new NotebookRepository(db);
+    const nb = notebooks.ensureCourseNotebook(courses.create({ name: 'X' }).id, 'X');
+    const page = notebooks.listPages(nb.id)[0];
+    expect([page.grid_cols, page.grid_rows, page.page_size]).toEqual([3, 1, 'a4']);
+    expect(notebooks.updatePage(page.id, { grid_cols: 4, grid_rows: 2 }).grid_cols).toBe(4);
+    expect(notebooks.updatePage(page.id, { grid_cols: 999 }).grid_cols).toBe(8);
+    expect(notebooks.updatePage(page.id, { grid_cols: 0, grid_rows: 0 }).grid_cols).toBe(0);
+  });
+});
+
+describe('notebook background size', () => {
+  it('defaults to 0, accepts a spacing, clamps it and resets', () => {
+    const db = createTestDb();
+    const notebooks = new NotebookRepository(db);
+    const nb = notebooks.ensureCourseNotebook(new CourseRepository(db).create({ name: 'Y' }).id, 'Y');
+    const page = notebooks.listPages(nb.id)[0];
+    expect(page.bg_size).toBe(0);
+    expect(notebooks.updatePage(page.id, { bg_size: 36 }).bg_size).toBe(36);
+    expect(notebooks.updatePage(page.id, { bg_size: 3 }).bg_size).toBe(10);
+    expect(notebooks.updatePage(page.id, { bg_size: 5000 }).bg_size).toBe(80);
+    expect(notebooks.updatePage(page.id, { title: 'renamed' }).bg_size).toBe(80);
+    expect(notebooks.updatePage(page.id, { bg_size: 0 }).bg_size).toBe(0);
+  });
+});
