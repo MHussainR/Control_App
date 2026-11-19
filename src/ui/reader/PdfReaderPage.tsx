@@ -46,7 +46,13 @@ export function PdfReaderPage() {
   const [pageSize, setPageSize] = useState({ w: 0, h: 0 });
   const [pageJump, setPageJump] = useState('');
   const [zoom, setZoom] = useState(1);
-  const [scrollMode, setScrollMode] = useState<PdfScrollMode>('single');
+  const [scrollMode, setScrollModeState] = useState<PdfScrollMode>(() => {
+    try { return localStorage.getItem('controldesk.pdf.scrollMode') === 'continuous' ? 'continuous' : 'single'; } catch { return 'single'; }
+  });
+  const setScrollMode = useCallback((mode: PdfScrollMode) => {
+    setScrollModeState(mode);
+    try { localStorage.setItem('controldesk.pdf.scrollMode', mode); } catch { /* not remembered */ }
+  }, []);
   const [tool, setTool] = useState<ReaderTool>('pen');
   const [penColor, setPenColor] = useState('#2563eb');
   const [penWidth, setPenWidth] = useState(2.5);
@@ -134,7 +140,7 @@ export function PdfReaderPage() {
   const restoreTabCache = useCallback((cache: TabCache) => {
     setCurrentPage(cache.currentPage); setZoom(cache.zoom); setBookmarks(cache.bookmarks);
     setTool(cache.tool); setPenColor(cache.penColor); setPenWidth(cache.penWidth);
-    setHighlighterColor(cache.highlighterColor); setScrollMode(cache.scrollMode);
+    setHighlighterColor(cache.highlighterColor); setScrollModeState(cache.scrollMode);
     pendingScroll.current = { x: cache.scrollX, y: cache.scrollY };
   }, []);
 
@@ -224,12 +230,47 @@ export function PdfReaderPage() {
   }, [activeId, currentPage, zoom, totalPages]);
 
   const onScroll = useCallback(() => {
+    // Continuous mode: the page nearest the top of the view becomes the current page.
+    const el = scrollRef.current;
+    if (scrollMode === 'continuous' && el) {
+      const viewTop = el.getBoundingClientRect().top + el.clientHeight * 0.35;
+      let found = 1;
+      for (const [num, node] of [...pageRefs.current.entries()].sort((a, b) => a[0] - b[0])) {
+        found = num;
+        if (node.getBoundingClientRect().bottom > viewTop) break;
+      }
+      setCurrentPage(prev => (prev === found ? prev : found));
+    }
     if (!activeId) return;
     setTimeout(() => void window.api.pdf.saveReadingState({
       document_id: activeId, last_page: currentPage, zoom_level: zoom,
       scroll_x: scrollRef.current?.scrollLeft ?? 0, scroll_y: scrollRef.current?.scrollTop ?? 0,
     }), 500);
-  }, [activeId, currentPage, zoom]);
+  }, [activeId, currentPage, zoom, scrollMode]);
+
+  // Single-page mode: scrolling past the bottom (or top) of a page flips to the next (or previous) one.
+  const edgeScroll = useRef(0);
+  const lastFlip = useRef(0);
+  const pendingEdge = useRef<'top' | 'bottom' | null>(null);
+  const onWheel = useCallback((e: React.WheelEvent) => {
+    const el = scrollRef.current;
+    if (scrollMode !== 'single' || !el || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+    const down = e.deltaY > 0;
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    const atTop = el.scrollTop <= 0;
+    if ((down && !atBottom) || (!down && !atTop)) { edgeScroll.current = 0; return; }
+    const now = performance.now();
+    if (now - lastFlip.current < 450) { edgeScroll.current = 0; return; } // ignore inertia right after a flip
+    if (Math.sign(edgeScroll.current) !== Math.sign(e.deltaY)) edgeScroll.current = 0;
+    edgeScroll.current += e.deltaY;
+    if (Math.abs(edgeScroll.current) < 70) return;
+    const target = currentPage + (down ? 1 : -1);
+    edgeScroll.current = 0;
+    if (target < 1 || target > totalPages) return;
+    lastFlip.current = now;
+    pendingEdge.current = down ? 'top' : 'bottom';
+    setCurrentPage(target);
+  }, [scrollMode, currentPage, totalPages]);
 
   useEffect(() => () => { if (activeId) flushSave(annotations); }, [activeId, annotations, flushSave]);
 
@@ -284,8 +325,15 @@ export function PdfReaderPage() {
   });
 
   const handlePageRendered = useCallback((pageNum: number, size: { w: number; h: number }) => {
-    if (pageNum === currentPage) setPageSize(size);
-  }, [currentPage]);
+    if (pageNum !== currentPage) return;
+    setPageSize(size);
+    const edge = pendingEdge.current;
+    const el = scrollRef.current;
+    if (edge && el && scrollMode === 'single') {
+      pendingEdge.current = null;
+      el.scrollTop = edge === 'bottom' ? el.scrollHeight : 0;
+    }
+  }, [currentPage, scrollMode]);
 
   const jumpToPage = (raw: string) => {
     const n = parseInt(raw, 10);
@@ -425,7 +473,7 @@ export function PdfReaderPage() {
                 onAddBookmark={addBookmark} onUndo={undo} onRedo={redo} />
             )}
             <div className={`pdf-scroll-area ${effectiveTool === 'pan' ? 'grab-pan' : ''} ${scrollMode === 'continuous' ? 'continuous' : ''}`}
-              ref={scrollRef} onScroll={onScroll} onMouseDown={onPanMouseDown} onMouseMove={onPanMouseMove} onMouseUp={onPanMouseUp} onMouseLeave={onPanMouseUp}>
+              ref={scrollRef} onScroll={onScroll} onWheel={onWheel} onMouseDown={onPanMouseDown} onMouseMove={onPanMouseMove} onMouseUp={onPanMouseUp} onMouseLeave={onPanMouseUp}>
               {loading && <div className="pdf-loading">Loading PDF…</div>}
               {pdfDoc && scrollMode === 'single' && (
                 <PdfPageView pdfDoc={pdfDoc} pageNum={currentPage} zoom={zoom} annotations={annotations} tool={tool}
