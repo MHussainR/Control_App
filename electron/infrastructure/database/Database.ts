@@ -58,8 +58,8 @@ export class AppDatabase {
     }
   }
 
-  backup(backupPath: string): void {
-    this.db.backup(backupPath);
+  async backup(backupPath: string): Promise<void> {
+    await this.db.backup(backupPath);
   }
 
   close(): void {

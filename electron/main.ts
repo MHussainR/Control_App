@@ -114,11 +114,12 @@ function initServices(): void {
   search = new SearchService(db.connection);
   documentOpener = new DocumentOpener(documents);
   dashboard = new DashboardService(courses, documents, tasks, pending, notes, sessions);
-  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState, notes, notebooks, sessions);
+  const notebookAssetsDir = path.join(userDataPath, 'notebook-assets');
+  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState, notes, notebooks, sessions, notebookAssetsDir);
   courseImport = new CourseImportService(courses, indexing);
   fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   pdfExport = new PdfExportService(documents, annotations);
-  notebookAssets = new NotebookAssetService(path.join(userDataPath, 'notebook-assets'));
+  notebookAssets = new NotebookAssetService(notebookAssetsDir);
 }
 
 function createWindow(): void {

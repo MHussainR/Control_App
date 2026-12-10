@@ -113,4 +113,12 @@ Migrations live in `electron/infrastructure/database/migrations/` and are applie
 
 ## Backup
 
-Settings → Database → Backup Now creates a timestamped copy in `userData/backups/`.
+Settings → Database → Backup Now creates a timestamped copy in `userData/backups/`. Each backup is the database (`masters-os-backup-<time>.sqlite`) plus a folder `masters-os-backup-<time>-assets/` holding the notebook images (imported PDF pages and pasted pictures).
+
+To restore by hand (there is no restore button yet), with the app closed, in `~/.config/masters-os/`:
+
+1. Move the current `masters-os.sqlite`, `masters-os.sqlite-wal`, `masters-os.sqlite-shm` and `notebook-assets/` somewhere safe.
+2. Copy the backup's `.sqlite` file to `masters-os.sqlite`.
+3. Copy the backup's `-assets` folder to `notebook-assets`.
+
+Course files themselves are never part of a backup.
