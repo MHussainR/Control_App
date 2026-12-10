@@ -317,7 +317,43 @@ export function PdfReaderPage() {
   };
   const onPanMouseUp = () => { panState.current.active = false; };
 
+  // Arrow keys move the page: Up/Down scroll (Shift = a screenful), Left/Right scroll sideways when the
+  // page is wider than the view and otherwise go to the previous/next page. In single-page mode,
+  // Up/Down past the edge of a page flip to the neighbouring page, like the mouse wheel does.
+  const onArrowKey = useCallback((key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shift: boolean): boolean => {
+    const el = scrollRef.current;
+    if (!el || !pdfDoc) return false;
+    const step = shift ? el.clientHeight * 0.9 : 90;
+    const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+    const dir = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
+
+    if (vertical) {
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      const atTop = el.scrollTop <= 0;
+      if (scrollMode === 'single' && ((dir > 0 && atBottom) || (dir < 0 && atTop))) {
+        const now = performance.now();
+        const target = currentPage + dir;
+        if (now - lastFlip.current < 300 || target < 1 || target > totalPages) return true;
+        lastFlip.current = now;
+        pendingEdge.current = dir > 0 ? 'top' : 'bottom';
+        setCurrentPage(target);
+        return true;
+      }
+      el.scrollBy({ top: dir * step });
+      return true;
+    }
+
+    if (el.scrollWidth > el.clientWidth + 2) {
+      el.scrollBy({ left: dir * Math.max(90, step) });
+      return true;
+    }
+    const target = currentPage + dir;
+    if (target >= 1 && target <= totalPages) goToPage(target);
+    return true;
+  }, [pdfDoc, scrollMode, currentPage, totalPages, goToPage]);
+
   useReaderKeyboard({
+    onArrowKey,
     tool, selectedId, currentPage, totalPages, onGoToPage: goToPage,
     onUndo: undo, onRedo: redo, onDeleteSelected: deleteSelected, onAddBookmark: addBookmark,
     onSetTool: setTool, onSetZoom: setZoom, onToggleSearch: () => setShowSearch(s => !s),
