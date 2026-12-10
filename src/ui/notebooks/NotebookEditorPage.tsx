@@ -56,6 +56,7 @@ export function NotebookEditorPage() {
   useEffect(() => { void load(); }, [load]);
 
   const selectPage = async (page: NotebookPage) => {
+    if (page.id === activePage?.id) return;
     if (activePage) {
       await window.api.notebooks.updatePage(activePage.id, { scroll_offset_y: activePage.scroll_offset_y });
     }
@@ -207,7 +208,7 @@ export function NotebookEditorPage() {
         />}
         <div className="nb-canvas-area">
           <InkCanvas
-            key={`${activePage.id}-${activePage.background}`}
+            key={activePage.id}
             pageId={activePage.id}
             initialStrokes={strokes}
             pageSize={activePage.page_size}

@@ -76,7 +76,7 @@ export function PdfReaderPage() {
 
   const {
     annotations, setAnnotations, annotationsRef, saveStatus, undoStack, redoStack,
-    pushUndoState, scheduleSave, flushSave, restoreAnnotations, updateAnnotations, undo, redo,
+    pushUndoState, scheduleSave, flushPending, restoreAnnotations, updateAnnotations, undo, redo,
   } = useAnnotationPersistence(activeId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -175,7 +175,7 @@ export function PdfReaderPage() {
 
   const switchTab = (documentId: string) => { if (activeId) saveTabCache(activeId); setActiveId(documentId); navigate(`/reader/${documentId}`); };
   const closeTab = (documentId: string) => {
-    flushSave(annotations); tabCacheRef.current.delete(documentId);
+    flushPending(); tabCacheRef.current.delete(documentId);
     const remaining = tabs.filter(t => t.documentId !== documentId);
     setTabs(remaining);
     if (activeId === documentId) remaining.length > 0 ? switchTab(remaining[0].documentId) : navigate('/');
@@ -187,6 +187,7 @@ export function PdfReaderPage() {
     setLoading(true); setLoadError(null); setPdfDoc(null); setDocInfo(null);
     const cached = tabCacheRef.current.get(activeId);
     if (cached) { restoreTabCache(cached); restoreAnnotations(cached.annotations, cached.undoStack, cached.redoStack); }
+    else restoreAnnotations([]); // never leave the previous document's marks (or undo history) around
     (async () => {
       try {
         const [url, state, info, anns, bms] = await Promise.all([
@@ -271,8 +272,6 @@ export function PdfReaderPage() {
     pendingEdge.current = down ? 'top' : 'bottom';
     setCurrentPage(target);
   }, [scrollMode, currentPage, totalPages]);
-
-  useEffect(() => () => { if (activeId) flushSave(annotations); }, [activeId, annotations, flushSave]);
 
   const onPageNoteChange = (content: string) => {
     setPageNote(content);

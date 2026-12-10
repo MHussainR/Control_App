@@ -233,12 +233,17 @@ export function InkCanvas({
     setSelectedIds(new Set());
     drawing.current = false;
     restoredPageRef.current = undefined;
+    // Only a new page (or freshly loaded strokes) may replace what is on screen: the loaded
+    // strokes are stale after any edit, and re-applying them would throw those edits away.
+  }, [targetId, initialStrokes]);
+
+  useEffect(() => {
     if (variant === 'scroll' && canvasHeightProp) {
       setCanvasHeight(canvasHeightProp);
     } else if (variant === 'fixed') {
       setCanvasHeight(fixedH);
     }
-  }, [targetId, initialStrokes, variant, fixedH]);
+  }, [targetId, variant, fixedH]);
 
   useEffect(() => {
     setGridCols(gridColsProp);
@@ -310,19 +315,35 @@ export function InkCanvas({
     el.scrollTop = a.contentY * zoom + GRID_PADDING - a.cy;
   }, [zoom]);
 
+  const pendingSave = useRef<(() => void) | null>(null);
+  const flushSave = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    const job = pendingSave.current;
+    pendingSave.current = null;
+    job?.();
+  }, []);
+
   const persist = useCallback((next: PageStroke[]) => {
     const locked = strokesRef.current.filter(isLockedStroke);
     const missingLocked = locked.filter(s => !next.some(n => n.id === s.id));
     const merged = missingLocked.length ? [...missingLocked, ...next] : next;
     onStrokesChange?.(next);
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
+    pendingSave.current = () => {
       if (pageId) void window.api.notebooks.saveStrokes(pageId, merged);
       if (noteId) void window.api.notes.saveStrokes(noteId, merged);
-    }, 400);
-  }, [onStrokesChange, pageId, noteId]);
+    };
+    saveTimer.current = setTimeout(() => flushSave(), 400);
+  }, [onStrokesChange, pageId, noteId, flushSave]);
 
-  useEffect(() => () => clearTimeout(saveTimer.current), []);
+  // Write (never drop) an outstanding save when the page is switched away from or the app closes.
+  useEffect(() => {
+    window.addEventListener('beforeunload', flushSave);
+    return () => {
+      window.removeEventListener('beforeunload', flushSave);
+      flushSave();
+    };
+  }, [flushSave]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
