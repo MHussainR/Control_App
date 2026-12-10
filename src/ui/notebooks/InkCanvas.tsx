@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { AnnotationType, PageStroke, ReaderTool, StrokePoint } from '@shared/types';
 import { NOTEBOOK_GRID_LIMITS, wrapAnnotationData } from '@shared/types';
 import { renderAnnotationSvg } from '../reader/annotationRender';
+import { ERASER_RADIUS_PX, SELECT_RADIUS_PX } from '../../utils/annotationHit';
 import {
   DEFAULT_HIGHLIGHTER_COLOR,
   DEFAULT_PEN_COLOR,
@@ -18,6 +19,7 @@ import {
   asInkAnnotation,
   cloneStrokesForPaste,
   hitStrokeAt,
+  hitStrokesAt,
   insertSpaceInStrokes,
   rescaleStrokesForGrowth,
   snapInsertionY,
@@ -27,9 +29,15 @@ import {
   translateStroke,
 } from './inkStrokeUtils';
 
-type InkTool = ReaderTool | 'line' | 'rect' | 'text' | 'space';
+type InkTool = ReaderTool | 'line' | 'rect' | 'ellipse' | 'text' | 'space';
 
-const TOOLS: InkTool[] = ['select', 'pen', 'highlighter', 'line', 'rect', 'text', 'eraser', 'pan'];
+/** Toolbar layout: move, then drawing tools with the eraser beside them, then shapes, then text. */
+const TOOL_GROUPS: { tool: InkTool; icon: string }[][] = [
+  [{ tool: 'select', icon: '◇' }, { tool: 'pan', icon: '✋' }],
+  [{ tool: 'pen', icon: '✎' }, { tool: 'highlighter', icon: '🖍' }, { tool: 'eraser', icon: '⌫' }],
+  [{ tool: 'line', icon: '─' }, { tool: 'rect', icon: '▭' }, { tool: 'ellipse', icon: '○' }],
+  [{ tool: 'text', icon: 'T' }],
+];
 
 const PEN_WIDTH = { min: 0.5, max: 12, step: 0.5, default: 2.5 };
 const HIGHLIGHTER_WIDTH = { min: 8, max: 40, step: 1, default: 18 };
@@ -172,6 +180,8 @@ export function InkCanvas({
   const [spacePx, setSpacePx] = useState(SPACE_SIZES[1].px);
   const [spaceGuide, setSpaceGuide] = useState<number | null>(null);
   const lastInsert = useRef<{ before: PageStroke[]; beforeH: number; beforeGrid?: { cols: number; rows: number }; after: PageStroke[] } | null>(null);
+  const [eraserPos, setEraserPos] = useState<{ x: number; y: number } | null>(null);
+  const eraseGesture = useRef<{ before: PageStroke[] } | null>(null);
   const drawing = useRef(false);
   const marqueeMode = useRef(false);
   const dragOffset = useRef<StrokePoint | null>(null);
@@ -524,6 +534,20 @@ export function InkCanvas({
     return () => window.removeEventListener('paste', onPaste);
   }, [pasteImage, pasteStrokes]);
 
+  /** Removes every stroke the eraser ring touches at `pt` (normalised canvas coordinates). */
+  const eraseAt = (pt: StrokePoint) => {
+    const current = strokesRef.current;
+    const hits = hitStrokesAt(current, pt.x, pt.y, renderW, H, ERASER_RADIUS_PX / zoom);
+    if (hits.length === 0) return;
+    const ids = new Set(hits.map(s => s.id));
+    const next = current.filter(s => !ids.has(s.id));
+    if (!eraseGesture.current) eraseGesture.current = { before: current };
+    lastInsert.current = { before: eraseGesture.current.before, beforeH: H, after: next };
+    strokesRef.current = next;
+    setStrokes(next);
+    persist(next);
+  };
+
   const activeColor = tool === 'highlighter' ? highlighterColor : penColor;
 
   const renderW = fillsWidth ? Math.max(320, containerWidth) : W;
@@ -584,7 +608,7 @@ export function InkCanvas({
           }
 
           if (tool === 'select') {
-            const hit = hitStrokeAt(strokes, pt.x, pt.y);
+            const hit = hitStrokeAt(strokes, pt.x, pt.y, renderW, H, SELECT_RADIUS_PX / zoom);
             if (hit) {
               const nextSel = e.shiftKey ? new Set([...selectedIds, hit.id]) : new Set([hit.id]);
               dragSelection.current = nextSel;
@@ -602,13 +626,10 @@ export function InkCanvas({
           }
 
           if (tool === 'eraser') {
-            const hit = hitStrokeAt(strokes, pt.x, pt.y);
-            if (!hit) return;
-            setStrokes(prev => {
-              const next = prev.filter(s => s.id !== hit.id);
-              persist(next);
-              return next;
-            });
+            // Press and drag to erase everything the eraser ring touches; one Undo restores the whole gesture.
+            drawing.current = true;
+            eraseGesture.current = null;
+            eraseAt(pt);
             return;
           }
           if (tool === 'text') {
@@ -616,7 +637,7 @@ export function InkCanvas({
             if (text) addStroke('text', wrapAnnotationData({ x: pt.x, y: pt.y, content: text, fontSize: 16 }), pt.y);
             return;
           }
-          if (tool === 'line' || tool === 'rect') {
+          if (tool === 'line' || tool === 'rect' || tool === 'ellipse') {
             drawing.current = true;
             setShape({ x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
             return;
@@ -625,6 +646,12 @@ export function InkCanvas({
           setCurrent([pt]);
         }}
         onPointerMove={e => {
+          if (tool === 'eraser') {
+            const p = norm(e);
+            setEraserPos({ x: p.x, y: p.y });
+            if (drawing.current) eraseAt(p);
+            return;
+          }
           if (tool === 'space') {
             setSpaceGuide(snapInsertionY(strokes, norm(e).y, H));
             return;
@@ -654,6 +681,11 @@ export function InkCanvas({
           drawing.current = false;
           const pt = norm(e);
 
+          if (tool === 'eraser') {
+            eraseGesture.current = null;
+            return;
+          }
+
           if (tool === 'select') {
             if (marqueeMode.current && marquee) {
               const box = normRect(marquee.x1, marquee.y1, marquee.x2, marquee.y2);
@@ -673,7 +705,7 @@ export function InkCanvas({
           }
 
           if (shape) {
-            addStroke(tool === 'rect' ? 'rect' : 'line', wrapAnnotationData({
+            addStroke(tool === 'rect' ? 'rect' : tool === 'ellipse' ? 'ellipse' : 'line', wrapAnnotationData({
               x1: shape.x1, y1: shape.y1, x2: pt.x, y2: pt.y,
             }), Math.max(shape.y1, pt.y));
             setShape(null);
@@ -686,6 +718,17 @@ export function InkCanvas({
           addStroke(tool === 'highlighter' ? 'highlighter' : 'stroke', wrapAnnotationData({ points: pts }), maxY);
         }}
       >
+        {tool === 'eraser' && eraserPos && (
+          <circle
+            cx={eraserPos.x * renderW}
+            cy={eraserPos.y * H}
+            r={ERASER_RADIUS_PX / zoom}
+            fill="rgba(128,128,128,0.12)"
+            stroke="rgba(128,128,128,0.9)"
+            strokeWidth={1 / zoom}
+            pointerEvents="none"
+          />
+        )}
         {tool === 'space' && spaceGuide !== null && (
           <g pointerEvents="none">
             <line x1={0} x2={renderW} y1={spaceGuide * H} y2={spaceGuide * H} stroke="var(--accent)" strokeWidth={2} strokeDasharray="8 6" />
@@ -705,6 +748,18 @@ export function InkCanvas({
         )}
         {shape && tool === 'line' && (
           <line             x1={shape.x1 * renderW} y1={shape.y1 * H} x2={shape.x2 * renderW} y2={shape.y2 * H} stroke={penColor} strokeWidth={2} />
+        )}
+        {shape && tool === 'ellipse' && (
+          <ellipse
+            cx={((shape.x1 + shape.x2) / 2) * renderW}
+            cy={((shape.y1 + shape.y2) / 2) * H}
+            rx={(Math.abs(shape.x2 - shape.x1) / 2) * renderW}
+            ry={(Math.abs(shape.y2 - shape.y1) / 2) * H}
+            fill="none"
+            stroke={penColor}
+            strokeWidth={2}
+            strokeDasharray="4 4"
+          />
         )}
         {shape && tool === 'rect' && (
           <rect
@@ -736,7 +791,7 @@ export function InkCanvas({
 
   const setPenWidth = (v: number) => { setPenWidthState(v); saveWidth('pen', v); };
   const setHighlighterWidth = (v: number) => { setHighlighterWidthState(v); saveWidth('highlighter', v); };
-  const widthTool = tool === 'highlighter' ? 'highlighter' : (tool === 'pen' || tool === 'line' || tool === 'rect') ? 'pen' : null;
+  const widthTool = tool === 'highlighter' ? 'highlighter' : (tool === 'pen' || tool === 'line' || tool === 'rect' || tool === 'ellipse') ? 'pen' : null;
   const widthLimits = widthTool === 'highlighter' ? HIGHLIGHTER_WIDTH : PEN_WIDTH;
   const widthValue = widthTool === 'highlighter' ? highlighterWidth : penWidth;
 
@@ -747,8 +802,20 @@ export function InkCanvas({
   return (
     <div className={`ink-canvas ${variant === 'fixed' ? 'ink-canvas-fixed' : 'ink-canvas-scrollable'}`}>
       <div className="ink-toolbar">
-        {TOOLS.map(t => (
-          <button key={t} type="button" className={`tool-btn ${tool === t ? 'active' : ''}`} onClick={() => setTool(t)}>{t}</button>
+        {TOOL_GROUPS.map((group, gi) => (
+          <div key={gi} className="ink-tool-group">
+            {group.map(({ tool: t, icon }) => (
+              <button
+                key={t}
+                type="button"
+                className={`tool-btn ${tool === t ? 'active' : ''}`}
+                title={t}
+                onClick={() => setTool(t)}
+              >
+                <span aria-hidden>{icon}</span> {t}
+              </button>
+            ))}
+          </div>
         ))}
         {variant === 'scroll' && (
           <>

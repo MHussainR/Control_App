@@ -37,16 +37,27 @@ const TOOL_ICONS: Record<ReaderTool, string> = {
   text: 'T', line: '─', arrow: '↗', rect: '▭', ellipse: '○',
 };
 
-const TOOLS: ReaderTool[] = ['pan', 'pen', 'highlighter', 'eraser', 'select', 'text', 'line', 'arrow', 'rect', 'ellipse'];
+/** Move tools, then drawing tools with the eraser beside them, then shapes, then text. */
+const TOOL_GROUPS: ReaderTool[][] = [
+  ['select', 'pan'],
+  ['pen', 'highlighter', 'eraser'],
+  ['line', 'arrow', 'rect', 'ellipse'],
+  ['text'],
+];
 
 export function PdfReaderToolbar(props: PdfReaderToolbarProps) {
   const { tool, penColor, penWidth, highlighterColor, zoom, scrollMode } = props;
   return (
     <div className="pdf-toolbar">
-      {TOOLS.map(t => (
-        <button key={t} className={`tool-btn ${tool === t ? 'active' : ''}`} onClick={() => props.onSetTool(t)} title={t}>
-          {TOOL_ICONS[t]}
-        </button>
+      {TOOL_GROUPS.map((group, gi) => (
+        <span key={gi} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+          {gi > 0 && <div className="sep" />}
+          {group.map(t => (
+            <button key={t} className={`tool-btn ${tool === t ? 'active' : ''}`} onClick={() => props.onSetTool(t)} title={t}>
+              {TOOL_ICONS[t]}
+            </button>
+          ))}
+        </span>
       ))}
       <div className="sep" />
       {(tool === 'highlighter' ? HIGHLIGHTER_COLORS : PEN_COLORS).map(c => (

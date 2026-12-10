@@ -774,3 +774,6 @@ a:hover { color: var(--accent-hover); }
 .ink-width input[type="range"] { width: 90px; }
 .ink-width-dot { display: inline-block; border-radius: 50%; flex-shrink: 0; opacity: 0.85; }
 .ink-width-value { min-width: 34px; }
+
+.ink-toolbar { flex-wrap: wrap; align-items: center; }
+.ink-tool-group { display: flex; gap: 2px; padding-right: 6px; margin-right: 4px; border-right: 1px solid var(--border); }

@@ -1,6 +1,6 @@
 import type { Annotation, PageStroke, StrokePoint } from '@shared/types';
 import { parseAnnotationData, wrapAnnotationData } from '@shared/types';
-import { hitTestAnnotation } from '../reader/annotationRender';
+import { SELECT_RADIUS_PX, hitAnnotationsAt } from '../../utils/annotationHit';
 
 export interface NormRect {
   x1: number;
@@ -99,8 +99,28 @@ export function isLockedStroke(stroke: PageStroke): boolean {
   }
 }
 
-export function hitStrokeAt(strokes: PageStroke[], x: number, y: number): PageStroke | null {
-  return [...strokes].reverse().find(s => !isLockedStroke(s) && hitTestAnnotation(asInkAnnotation(s), x, y)) ?? null;
+/** The unlocked stroke nearest to the point (within `radiusPx`), or null. `w`/`h` are canvas units. */
+export function hitStrokeAt(
+  strokes: PageStroke[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radiusPx = SELECT_RADIUS_PX,
+): PageStroke | null {
+  return hitAnnotationsAt(strokes.filter(s => !isLockedStroke(s)), x, y, w, h, radiusPx)[0] ?? null;
+}
+
+/** All unlocked strokes within `radiusPx` of the point. */
+export function hitStrokesAt(
+  strokes: PageStroke[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radiusPx: number,
+): PageStroke[] {
+  return hitAnnotationsAt(strokes.filter(s => !isLockedStroke(s)), x, y, w, h, radiusPx);
 }
 
 /** Vertical extent of every locked PDF page image, in normalised canvas units. */
