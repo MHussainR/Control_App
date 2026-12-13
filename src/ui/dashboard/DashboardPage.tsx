@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { DashboardData } from '@shared/types';
-import { formatDate, getFileIcon, priorityColor } from '../../utils/format';
+import { formatDate, getFileIcon, plural, priorityColor } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
 
 export function DashboardPage() {
@@ -73,7 +73,7 @@ export function DashboardPage() {
                 </div>
                 {c.code && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>{c.code}</span>}
                 <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
-                  {c.document_count} documents · {c.open_task_count} open tasks
+                  {plural(c.document_count, 'document')} · {plural(c.open_task_count, 'open task')}
                 </span>
               </div>
             ))}

@@ -4,7 +4,7 @@ ControlDesk uses SQLite with WAL mode and foreign-key enforcement.
 
 **Location**: `~/.config/masters-os/masters-os.sqlite` (Electron userData path)
 
-## Tables (Phase 1 — foundation)
+## Tables (foundation)
 
 ### courses
 
@@ -66,7 +66,7 @@ Files detected by the watcher that await user confirmation before indexing.
 
 Key-value store for application preferences.
 
-## Tables (Phase 2 — PDF reader)
+## Tables (PDF reader)
 
 | Table | Purpose | Key columns |
 |-------|---------|-------------|
@@ -77,15 +77,15 @@ Key-value store for application preferences.
 
 Annotation `type` is one of `stroke`, `highlighter`, `text`, `line`, `arrow`, `rect`, `ellipse`. The original PDF file is never modified.
 
-## Tables (Phase 3 — notes, notebooks, study)
+## Tables (notes, notebooks, study)
 
 | Table | Purpose | Key columns |
 |-------|---------|-------------|
 | `notes` | Markdown notes with LaTeX | `title`, `content`, `course_id` (set null on delete), `type` (`markdown`, `handwritten`, `mixed`), `is_favorite` |
 | `note_strokes` | Ink layer on a note | `note_id` → notes (cascade), plus the same stroke columns as `annotations` |
 | `note_links` | Links from a note to a document, note, task or notebook | `note_id`, `target_type`, `target_id`, `page`, `snippet` |
-| `notebooks` | Handwritten notebooks | `title`, `course_id`, `is_favorite`, `source_document_id` (PDF the notebook was imported from, set null on delete) |
-| `notebook_pages` | Pages of a notebook | `notebook_id` → notebooks (cascade), `page_index`, `page_size`, `background`, `canvas_height`, `scroll_offset_y` |
+| `notebooks` | Handwritten notebooks | `title`, `course_id`, `is_favorite`, `source_document_id` (PDF the notebook was imported from, set null on delete), `is_course_default` (1 for a course's default notebook; at most one per course) |
+| `notebook_pages` | Pages of a notebook | `notebook_id` → notebooks (cascade), `page_index`, `page_size`, `background`, `canvas_height`, `scroll_offset_y`, `source_document_id` (PDF shown on the page, set null on delete), `grid_cols` / `grid_rows` (sheet grid; 0 = continuous canvas), `bg_size` (rule/grid spacing in px; 0 = the background's default) |
 | `page_strokes` | Ink, shapes and images on a notebook page | `page_id` → notebook_pages (cascade), `type`, `color`, `width`, `opacity`, `data` (JSON) |
 | `study_sessions` | Timed study sessions | `course_id`, `document_id`, `note_id`, `notebook_id`, `started_at`, `ended_at`, `duration_seconds`, `activity_type`, `is_paused`, `paused_seconds` |
 
@@ -105,11 +105,14 @@ Migrations live in `electron/infrastructure/database/migrations/` and are applie
 | `006_notebook_canvas.sql` | semi-infinite canvas: `canvas_height`, `scroll_offset_y` |
 | `007_image_strokes.sql` | allows `image` strokes (rebuilds `page_strokes` and `note_strokes`) |
 | `008_notebook_pdf_import.sql` | `notebooks.source_document_id` for PDF-to-notebook import |
+| `009_course_notebooks.sql` | `notebooks.is_course_default` (unique per course), `notebook_pages.source_document_id` |
+| `010_notebook_sheet_grid.sql` | `notebook_pages.grid_cols`, `grid_rows` (existing pages stay 0 = continuous canvas) |
+| `011_notebook_bg_size.sql` | `notebook_pages.bg_size` |
 
-## Planned Tables (Future Phases)
+## Possible future tables
 
-- `papers`, `citations`, `research_projects` (Phase 5)
-- `experiments`, `datasets` (Phase 4–5)
+- `papers`, `citations`, `research_projects`
+- `experiments`, `datasets`
 
 ## Backup
 

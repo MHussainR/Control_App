@@ -23,6 +23,8 @@ older version cannot open it afterwards.
 - Ellipse tool, pen and highlighter width, rule/grid spacing, zoom and pan.
 
 ### Changed
+- Documentation: new README with screenshots, a user guide (`docs/USER_GUIDE.md`) and a third-party licence list.
+- Plural wording fixes ("1 page", "1 open task").
 - New notebook pages are a grid of A4 sheets instead of one continuous canvas. Imported PDFs place
   one slide per row. Pages made with 0.1.0 keep their original layout (and keep the "+ space" tool).
 - Drawing tools are grouped in both toolbars.

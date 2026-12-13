@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-ControlDesk is pre-1.0. Security fixes are made on the `main` branch and released in the next version.
+ControlDesk is pre-1.0. Only the latest release (currently 0.1.x) receives security fixes; they are made on the `main` branch and published in the next version.
 
 ## Reporting a vulnerability
 

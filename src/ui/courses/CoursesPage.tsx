@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { CourseWithStats, IndexProgress } from '@shared/types';
 import { Modal } from '../components/Modal';
 import { IndexProgressBanner } from '../components/IndexProgressBanner';
-import { shortenPath } from '../../utils/format';
+import { plural, shortenPath } from '../../utils/format';
 
 export function CoursesPage() {
   const navigate = useNavigate();
@@ -64,7 +64,7 @@ export function CoursesPage() {
                 </div>
               )}
               <div style={{ marginTop: 12, fontSize: 12, color: 'var(--text-secondary)' }}>
-                {c.document_count} documents · {c.task_count} tasks
+                {plural(c.document_count, 'document')} · {plural(c.task_count, 'task')}
               </div>
             </div>
           ))}

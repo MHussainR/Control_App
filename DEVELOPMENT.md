@@ -73,18 +73,23 @@ control_app/
 
 Structured JSON logs written to `~/.config/masters-os/logs/masters-os-YYYY-MM-DD.log`.
 
-## Phase Boundaries
+## Status
 
-**Phase 2 (implemented):** Internal PDF reader, annotations, bookmarks, page notes, export, workspace restore.
+**Implemented:** courses and indexing, the PDF reader with annotations, bookmarks and export, Markdown notes with maths, notebooks (sheet grid, course notebooks, PDF import), tasks, study sessions, search and backup.
 
-**Phase 3 (mostly implemented):** Markdown notes with math, notebooks with a handwriting canvas and PDF import, PDF links/backlinks, study sessions, search across notes.
+**Not implemented yet:** deep links and source references, a course knowledge view, a calendar view, note version history, print support, control-system calculators (MATLAB / Python), AI features, and an in-app `.rnote` editor (those files open externally). The early design notes for these are in the `phase_*.md` files.
 
-**Phase 3 items still open:** deep links and source references, a course knowledge view, a calendar view, note version history, and print support.
+## Checking changes in the real app
 
-**Not yet implemented (Phase 4+):**
-- Control-system calculators / MATLAB / Python
-- AI features
-- Full `.rnote` editor (opens externally)
+Unit tests cover the logic; for UI behaviour, run the app against a throwaway profile so your own data is untouched:
+
+```bash
+npm run build:electron                                   # compile the main process once
+npx vite &                                               # dev server on :5173
+npx electron . --user-data-dir=/tmp/controldesk-dev      # app with its own empty profile
+```
+
+and set the notebook or PDF scenario up from the sample course folders you keep for testing. The data-loss regressions fixed in 0.1.1 (PDF annotations, notebook ink) were found by driving the real app, not by unit tests, so changes to saving code deserve a manual pass: draw, switch page or quit straight away, reopen, and check the mark is still there.
 
 ## Bulk course import
 

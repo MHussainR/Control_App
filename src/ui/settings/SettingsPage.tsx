@@ -138,7 +138,7 @@ export function SettingsPage() {
         <h2 className="section-title">About</h2>
         <div className="card">
           <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-            ControlDesk v{version} — Phase 3 study workspace (notes, notebooks, sessions)
+            ControlDesk v{version} — study workspace for courses, PDFs, notebooks and notes
           </p>
           <p style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
             Local-first academic workspace. No telemetry. No cloud sync.
