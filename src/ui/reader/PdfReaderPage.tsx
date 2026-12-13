@@ -21,7 +21,7 @@ import { Toast } from '../components/Toast';
 import { Modal } from '../components/Modal';
 import { StudyWorkspacePanel } from './components/StudyWorkspacePanel';
 import { PdfImportModal } from '../components/PdfImportModal';
-import { importDocumentPdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
+import { importDocumentPdfToCourseNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import './reader.css';
 
 interface ReaderTab { documentId: string; filename: string; }
@@ -46,7 +46,13 @@ export function PdfReaderPage() {
   const [pageSize, setPageSize] = useState({ w: 0, h: 0 });
   const [pageJump, setPageJump] = useState('');
   const [zoom, setZoom] = useState(1);
-  const [scrollMode, setScrollMode] = useState<PdfScrollMode>('single');
+  const [scrollMode, setScrollModeState] = useState<PdfScrollMode>(() => {
+    try { return localStorage.getItem('controldesk.pdf.scrollMode') === 'continuous' ? 'continuous' : 'single'; } catch { return 'single'; }
+  });
+  const setScrollMode = useCallback((mode: PdfScrollMode) => {
+    setScrollModeState(mode);
+    try { localStorage.setItem('controldesk.pdf.scrollMode', mode); } catch { /* not remembered */ }
+  }, []);
   const [tool, setTool] = useState<ReaderTool>('pen');
   const [penColor, setPenColor] = useState('#2563eb');
   const [penWidth, setPenWidth] = useState(2.5);
@@ -70,7 +76,7 @@ export function PdfReaderPage() {
 
   const {
     annotations, setAnnotations, annotationsRef, saveStatus, undoStack, redoStack,
-    pushUndoState, scheduleSave, flushSave, restoreAnnotations, updateAnnotations, undo, redo,
+    pushUndoState, scheduleSave, flushPending, restoreAnnotations, updateAnnotations, undo, redo,
   } = useAnnotationPersistence(activeId);
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -134,7 +140,7 @@ export function PdfReaderPage() {
   const restoreTabCache = useCallback((cache: TabCache) => {
     setCurrentPage(cache.currentPage); setZoom(cache.zoom); setBookmarks(cache.bookmarks);
     setTool(cache.tool); setPenColor(cache.penColor); setPenWidth(cache.penWidth);
-    setHighlighterColor(cache.highlighterColor); setScrollMode(cache.scrollMode);
+    setHighlighterColor(cache.highlighterColor); setScrollModeState(cache.scrollMode);
     pendingScroll.current = { x: cache.scrollX, y: cache.scrollY };
   }, []);
 
@@ -169,7 +175,7 @@ export function PdfReaderPage() {
 
   const switchTab = (documentId: string) => { if (activeId) saveTabCache(activeId); setActiveId(documentId); navigate(`/reader/${documentId}`); };
   const closeTab = (documentId: string) => {
-    flushSave(annotations); tabCacheRef.current.delete(documentId);
+    flushPending(); tabCacheRef.current.delete(documentId);
     const remaining = tabs.filter(t => t.documentId !== documentId);
     setTabs(remaining);
     if (activeId === documentId) remaining.length > 0 ? switchTab(remaining[0].documentId) : navigate('/');
@@ -181,6 +187,7 @@ export function PdfReaderPage() {
     setLoading(true); setLoadError(null); setPdfDoc(null); setDocInfo(null);
     const cached = tabCacheRef.current.get(activeId);
     if (cached) { restoreTabCache(cached); restoreAnnotations(cached.annotations, cached.undoStack, cached.redoStack); }
+    else restoreAnnotations([]); // never leave the previous document's marks (or undo history) around
     (async () => {
       try {
         const [url, state, info, anns, bms] = await Promise.all([
@@ -224,14 +231,47 @@ export function PdfReaderPage() {
   }, [activeId, currentPage, zoom, totalPages]);
 
   const onScroll = useCallback(() => {
+    // Continuous mode: the page nearest the top of the view becomes the current page.
+    const el = scrollRef.current;
+    if (scrollMode === 'continuous' && el) {
+      const viewTop = el.getBoundingClientRect().top + el.clientHeight * 0.35;
+      let found = 1;
+      for (const [num, node] of [...pageRefs.current.entries()].sort((a, b) => a[0] - b[0])) {
+        found = num;
+        if (node.getBoundingClientRect().bottom > viewTop) break;
+      }
+      setCurrentPage(prev => (prev === found ? prev : found));
+    }
     if (!activeId) return;
     setTimeout(() => void window.api.pdf.saveReadingState({
       document_id: activeId, last_page: currentPage, zoom_level: zoom,
       scroll_x: scrollRef.current?.scrollLeft ?? 0, scroll_y: scrollRef.current?.scrollTop ?? 0,
     }), 500);
-  }, [activeId, currentPage, zoom]);
+  }, [activeId, currentPage, zoom, scrollMode]);
 
-  useEffect(() => () => { if (activeId) flushSave(annotations); }, [activeId, annotations, flushSave]);
+  // Single-page mode: scrolling past the bottom (or top) of a page flips to the next (or previous) one.
+  const edgeScroll = useRef(0);
+  const lastFlip = useRef(0);
+  const pendingEdge = useRef<'top' | 'bottom' | null>(null);
+  const onWheel = useCallback((e: React.WheelEvent) => {
+    const el = scrollRef.current;
+    if (scrollMode !== 'single' || !el || e.ctrlKey || e.metaKey || Math.abs(e.deltaY) < Math.abs(e.deltaX)) return;
+    const down = e.deltaY > 0;
+    const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+    const atTop = el.scrollTop <= 0;
+    if ((down && !atBottom) || (!down && !atTop)) { edgeScroll.current = 0; return; }
+    const now = performance.now();
+    if (now - lastFlip.current < 450) { edgeScroll.current = 0; return; } // ignore inertia right after a flip
+    if (Math.sign(edgeScroll.current) !== Math.sign(e.deltaY)) edgeScroll.current = 0;
+    edgeScroll.current += e.deltaY;
+    if (Math.abs(edgeScroll.current) < 70) return;
+    const target = currentPage + (down ? 1 : -1);
+    edgeScroll.current = 0;
+    if (target < 1 || target > totalPages) return;
+    lastFlip.current = now;
+    pendingEdge.current = down ? 'top' : 'bottom';
+    setCurrentPage(target);
+  }, [scrollMode, currentPage, totalPages]);
 
   const onPageNoteChange = (content: string) => {
     setPageNote(content);
@@ -276,7 +316,43 @@ export function PdfReaderPage() {
   };
   const onPanMouseUp = () => { panState.current.active = false; };
 
+  // Arrow keys move the page: Up/Down scroll (Shift = a screenful), Left/Right scroll sideways when the
+  // page is wider than the view and otherwise go to the previous/next page. In single-page mode,
+  // Up/Down past the edge of a page flip to the neighbouring page, like the mouse wheel does.
+  const onArrowKey = useCallback((key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shift: boolean): boolean => {
+    const el = scrollRef.current;
+    if (!el || !pdfDoc) return false;
+    const step = shift ? el.clientHeight * 0.9 : 90;
+    const vertical = key === 'ArrowUp' || key === 'ArrowDown';
+    const dir = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
+
+    if (vertical) {
+      const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+      const atTop = el.scrollTop <= 0;
+      if (scrollMode === 'single' && ((dir > 0 && atBottom) || (dir < 0 && atTop))) {
+        const now = performance.now();
+        const target = currentPage + dir;
+        if (now - lastFlip.current < 300 || target < 1 || target > totalPages) return true;
+        lastFlip.current = now;
+        pendingEdge.current = dir > 0 ? 'top' : 'bottom';
+        setCurrentPage(target);
+        return true;
+      }
+      el.scrollBy({ top: dir * step });
+      return true;
+    }
+
+    if (el.scrollWidth > el.clientWidth + 2) {
+      el.scrollBy({ left: dir * Math.max(90, step) });
+      return true;
+    }
+    const target = currentPage + dir;
+    if (target >= 1 && target <= totalPages) goToPage(target);
+    return true;
+  }, [pdfDoc, scrollMode, currentPage, totalPages, goToPage]);
+
   useReaderKeyboard({
+    onArrowKey,
     tool, selectedId, currentPage, totalPages, onGoToPage: goToPage,
     onUndo: undo, onRedo: redo, onDeleteSelected: deleteSelected, onAddBookmark: addBookmark,
     onSetTool: setTool, onSetZoom: setZoom, onToggleSearch: () => setShowSearch(s => !s),
@@ -284,8 +360,15 @@ export function PdfReaderPage() {
   });
 
   const handlePageRendered = useCallback((pageNum: number, size: { w: number; h: number }) => {
-    if (pageNum === currentPage) setPageSize(size);
-  }, [currentPage]);
+    if (pageNum !== currentPage) return;
+    setPageSize(size);
+    const edge = pendingEdge.current;
+    const el = scrollRef.current;
+    if (edge && el && scrollMode === 'single') {
+      pendingEdge.current = null;
+      el.scrollTop = edge === 'bottom' ? el.scrollHeight : 0;
+    }
+  }, [currentPage, scrollMode]);
 
   const jumpToPage = (raw: string) => {
     const n = parseInt(raw, 10);
@@ -387,14 +470,9 @@ export function PdfReaderPage() {
           onCopySnippet={() => void openSnippetModal()}
           onAnnotateInNotebook={activeId ? async () => {
             try {
-              const existing = (await window.api.notebooks.list()).find(n => n.source_document_id === activeId);
-              if (existing) {
-                navigate(`/notebooks/${existing.id}`);
-                return;
-              }
-              setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Starting import…' });
-              const notebookId = await importDocumentPdfToNotebook(activeId, setImportProgress);
-              navigate(`/notebooks/${notebookId}`);
+              setImportProgress({ phase: 'loading', current: 0, total: 1, message: 'Adding PDF to the course notebook…' });
+              const { notebookId, pageId } = await importDocumentPdfToCourseNotebook(activeId, setImportProgress);
+              navigate(`/notebooks/${notebookId}?page=${pageId}`);
             } catch (e) {
               if (e instanceof Error && e.message !== 'Cancelled') setToast(e.message);
             } finally {
@@ -430,7 +508,7 @@ export function PdfReaderPage() {
                 onAddBookmark={addBookmark} onUndo={undo} onRedo={redo} />
             )}
             <div className={`pdf-scroll-area ${effectiveTool === 'pan' ? 'grab-pan' : ''} ${scrollMode === 'continuous' ? 'continuous' : ''}`}
-              ref={scrollRef} onScroll={onScroll} onMouseDown={onPanMouseDown} onMouseMove={onPanMouseMove} onMouseUp={onPanMouseUp} onMouseLeave={onPanMouseUp}>
+              ref={scrollRef} onScroll={onScroll} onWheel={onWheel} onMouseDown={onPanMouseDown} onMouseMove={onPanMouseMove} onMouseUp={onPanMouseUp} onMouseLeave={onPanMouseUp}>
               {loading && <div className="pdf-loading">Loading PDF…</div>}
               {pdfDoc && scrollMode === 'single' && (
                 <PdfPageView pdfDoc={pdfDoc} pageNum={currentPage} zoom={zoom} annotations={annotations} tool={tool}

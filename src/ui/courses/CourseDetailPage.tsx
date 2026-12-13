@@ -5,6 +5,7 @@ import { CourseFormModal } from './CoursesPage';
 import { IndexProgressBanner } from '../components/IndexProgressBanner';
 import { formatDate, getFileIcon, shortenPath } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
+import { CATEGORY_LABELS, CATEGORY_ORDER, groupDocuments } from '../../utils/documentCategories';
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -28,7 +29,7 @@ export function CourseDetailPage() {
     if (!id) return;
     const [c, docs, allTasks, courseNotes, nbs, allSessions] = await Promise.all([
       window.api.courses.get(id),
-      window.api.documents.recentByCourse(id, 10),
+      window.api.documents.list({ course_id: id }),
       window.api.tasks.list(),
       window.api.notes.list(id),
       window.api.notebooks.list(id),
@@ -55,6 +56,11 @@ export function CourseDetailPage() {
 
   if (!course) return <div className="page"><p>Loading…</p></div>;
 
+  const openCourseNotebook = async () => {
+    const nb = await window.api.notebooks.forCourse(course.id);
+    navigate(`/notebooks/${nb.id}`);
+  };
+
   const handleDelete = async () => {
     if (!confirm(
       `Delete "${course.name}"?\n\n` +
@@ -65,6 +71,8 @@ export function CourseDetailPage() {
     await window.api.courses.delete(course.id);
     navigate('/courses');
   };
+
+  const grouped = groupDocuments(documents, course.root_directory);
 
   return (
     <div className="page">
@@ -81,6 +89,7 @@ export function CourseDetailPage() {
           {course.root_directory && (
             <button className="btn btn-secondary" onClick={() => window.api.documents.openDirectory(course.id)}>Open Directory</button>
           )}
+          <button className="btn btn-primary" onClick={openCourseNotebook}>Course notebook</button>
           <button className="btn btn-secondary" onClick={async () => { await window.api.courses.rescan(course.id); }}>Rescan</button>
           <button className="btn btn-secondary" onClick={() => setShowEdit(true)}>Edit</button>
           <button className="btn btn-danger" onClick={handleDelete}>Delete</button>
@@ -113,26 +122,33 @@ export function CourseDetailPage() {
       </div>
 
       <section className="section">
-        <h2 className="section-title">Recent Documents</h2>
+        <h2 className="section-title">Files</h2>
         {documents.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>No documents indexed yet. Register a directory and rescan.</p>
         ) : (
-          documents.map(d => (
-            <div key={d.id} className={`list-item ${d.is_missing ? 'missing' : ''}`} onClick={async () => {
-              if (d.is_missing) {
-                try { await window.api.documents.locate(d.id); load(); }
-                catch { /* cancelled */ }
-              } else {
-                try { await openDocument(d.id, navigate); load(); }
-                catch (e) { alert(e instanceof Error ? e.message : 'Failed'); }
-              }
-            }}>
-              <span>{getFileIcon(d.extension)}</span>
-              <div style={{ flex: 1 }}>
-                <div>{d.filename} {d.is_missing && <span className="badge badge-missing">Missing</span>}</div>
-                {d.is_missing && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{shortenPath(d.path, 60)}</div>}
-              </div>
-            </div>
+          CATEGORY_ORDER.filter(cat => grouped[cat].length > 0).map(cat => (
+            <details key={cat} open={cat !== 'other'} style={{ marginBottom: 12 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600, marginBottom: 6 }}>
+                {CATEGORY_LABELS[cat]} <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>({grouped[cat].length})</span>
+              </summary>
+              {grouped[cat].map(d => (
+                <div key={d.id} className={`list-item ${d.is_missing ? 'missing' : ''}`} onClick={async () => {
+                  if (d.is_missing) {
+                    try { await window.api.documents.locate(d.id); load(); }
+                    catch { /* cancelled */ }
+                  } else {
+                    try { await openDocument(d.id, navigate); load(); }
+                    catch (e) { alert(e instanceof Error ? e.message : 'Failed'); }
+                  }
+                }}>
+                  <span>{getFileIcon(d.extension)}</span>
+                  <div style={{ flex: 1 }}>
+                    <div>{d.filename} {d.is_missing && <span className="badge badge-missing">Missing</span>}</div>
+                    {d.is_missing && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{shortenPath(d.path, 60)}</div>}
+                  </div>
+                </div>
+              ))}
+            </details>
           ))
         )}
       </section>

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { Annotation, ReaderTool, StrokePoint } from '@shared/types';
 import { parseAnnotationData, wrapAnnotationData } from '@shared/types';
-import { hitTestAnnotation } from '../annotationRender';
+import { ERASER_RADIUS_PX, SELECT_RADIUS_PX, hitAnnotationsAt } from '../../../utils/annotationHit';
 
 interface DrawingOptions {
   activeId: string | null;
@@ -27,6 +27,7 @@ export function useAnnotationDrawing(opts: DrawingOptions) {
   const [dragOffset, setDragOffset] = useState<StrokePoint | null>(null);
   const drawing = useRef(false);
   const moveSnapshot = useRef<Annotation[] | null>(null);
+  const erasePushed = useRef(false);
 
   const normPoint = (e: React.PointerEvent<SVGSVGElement>): StrokePoint => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -36,6 +37,17 @@ export function useAnnotationDrawing(opts: DrawingOptions) {
 
   const pageAnnotations = (page: number) => opts.annotations.filter(a => a.page === page);
 
+  const eraseAt = (pt: StrokePoint, page: number, rect: DOMRect) => {
+    const hits = hitAnnotationsAt(pageAnnotations(page), pt.x, pt.y, rect.width, rect.height, ERASER_RADIUS_PX);
+    if (hits.length === 0) return;
+    const ids = new Set(hits.map(a => a.id));
+    if (!erasePushed.current) {
+      opts.pushUndoState(opts.annotationsRef.current);
+      erasePushed.current = true;
+    }
+    opts.setAnnotations(prev => prev.filter(a => !ids.has(a.id)));
+  };
+
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>, page: number) => {
     if (opts.effectiveTool === 'pan') return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -44,12 +56,15 @@ export function useAnnotationDrawing(opts: DrawingOptions) {
     const pAnns = pageAnnotations(page);
 
     if (opts.effectiveTool === 'eraser') {
-      const hit = [...pAnns].reverse().find(a => hitTestAnnotation(a, pt.x, pt.y));
-      if (hit) opts.updateAnnotations(opts.annotations.filter(a => a.id !== hit.id));
+      // Press and drag to erase everything under the pointer; the whole gesture is one undo step.
+      drawing.current = true;
+      erasePushed.current = false;
+      eraseAt(pt, page, e.currentTarget.getBoundingClientRect());
       return;
     }
     if (opts.effectiveTool === 'select') {
-      const hit = [...pAnns].reverse().find(a => hitTestAnnotation(a, pt.x, pt.y));
+      const rect = e.currentTarget.getBoundingClientRect();
+      const hit = hitAnnotationsAt(pAnns, pt.x, pt.y, rect.width, rect.height, SELECT_RADIUS_PX)[0];
       setSelectedId(hit?.id ?? null);
       if (hit) { moveSnapshot.current = opts.annotations.map(a => ({ ...a })); setDragOffset(pt); }
       drawing.current = true;
@@ -68,9 +83,13 @@ export function useAnnotationDrawing(opts: DrawingOptions) {
     setCurrentStroke([pt]);
   };
 
-  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>, _page: number) => {
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>, page: number) => {
     if (!drawing.current) return;
     const pt = normPoint(e);
+    if (opts.effectiveTool === 'eraser') {
+      eraseAt(pt, page, e.currentTarget.getBoundingClientRect());
+      return;
+    }
     if (opts.effectiveTool === 'select' && selectedId && dragOffset) {
       const dx = pt.x - dragOffset.x, dy = pt.y - dragOffset.y;
       setDragOffset(pt);
@@ -96,6 +115,11 @@ export function useAnnotationDrawing(opts: DrawingOptions) {
     if (!drawing.current || !opts.activeId) { drawing.current = false; return; }
     drawing.current = false;
     const pt = normPoint(e);
+    if (opts.effectiveTool === 'eraser') {
+      if (erasePushed.current) opts.scheduleSave(opts.annotationsRef.current);
+      erasePushed.current = false;
+      return;
+    }
     if (opts.effectiveTool === 'select') {
       if (moveSnapshot.current) { opts.pushUndoState(moveSnapshot.current); moveSnapshot.current = null; }
       opts.scheduleSave(opts.annotationsRef.current);

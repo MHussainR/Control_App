@@ -35,6 +35,9 @@ import type { AnnotationSaveInput } from '../shared/ipc.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// Use Wayland natively when the session is Wayland: only then does Chromium receive touchpad pinch gestures.
+app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+
 let mainWindow: BrowserWindow | null = null;
 let db: AppDatabase;
 let courses: CourseRepository;
@@ -111,11 +114,12 @@ function initServices(): void {
   search = new SearchService(db.connection);
   documentOpener = new DocumentOpener(documents);
   dashboard = new DashboardService(courses, documents, tasks, pending, notes, sessions);
-  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState, notes, notebooks, sessions);
+  const notebookAssetsDir = path.join(userDataPath, 'notebook-assets');
+  backup = new BackupService(db, backupDir, courses, documents, tasks, tags, annotations, bookmarks, pageNotes, readingState, notes, notebooks, sessions, notebookAssetsDir);
   courseImport = new CourseImportService(courses, indexing);
   fileWatcher = new FileWatcherService(courses, documents, pending, getMainWindow);
   pdfExport = new PdfExportService(documents, annotations);
-  notebookAssets = new NotebookAssetService(path.join(userDataPath, 'notebook-assets'));
+  notebookAssets = new NotebookAssetService(notebookAssetsDir);
 }
 
 function createWindow(): void {
@@ -140,6 +144,8 @@ function createWindow(): void {
     },
   });
 
+  // Never let Chromium zoom the whole app on pinch; the notebook canvas handles its own zoom.
+  mainWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
   if (isDev) {
     mainWindow.loadURL('http://localhost:5173');
     mainWindow.webContents.openDevTools({ mode: 'detach' });
@@ -232,6 +238,7 @@ function registerIpcHandlers(): void {
       root_directory: input.root_directory ? validateCourseRoot(input.root_directory) : undefined,
     };
     const course = courses.create(resolved);
+    notebooks.ensureCourseNotebook(course.id, course.name);
     if (resolved.root_directory) {
       void indexing.indexCourse(course.id).then(() => fileWatcher.refresh());
     }
@@ -276,6 +283,7 @@ function registerIpcHandlers(): void {
       dir = validateCourseRoot(result.filePaths[0]);
     }
     const result = courseImport.importFromParent(dir);
+    ensureCourseNotebooks();
     fileWatcher.refresh();
     return result;
   });
@@ -518,6 +526,9 @@ function registerIpcHandlers(): void {
     background?: string;
     canvas_height?: number;
     scroll_offset_y?: number;
+    grid_cols?: number;
+    grid_rows?: number;
+    bg_size?: number;
   }) => notebooks.updatePage(id, input));
   handle(IPC_CHANNELS.NOTEBOOKS_PAGE_DELETE, (_, id: string) => notebooks.deletePage(id));
   handle(IPC_CHANNELS.NOTEBOOKS_PAGES_REORDER, (_, notebookId: string, pageIds: string[]) => {
@@ -561,18 +572,47 @@ function registerIpcHandlers(): void {
     pageNum: number,
     data: Uint8Array,
     ext = 'webp',
+    prefix?: string,
   ) => {
-    const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext);
+    const filename = notebookAssets.savePageImage(notebookId, pageNum, data, ext, prefix);
     return notebookAssets.assetUrl(notebookId, filename);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, (_, input: PdfNotebookImportFinalizeInput) => {
-    notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes);
+    notebooks.finalizePdfImport(input.pageId, input.canvasHeight, input.strokes, input.grid);
     return notebooks.getById(input.notebookId);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, (_, notebookId: string) => {
     assertSafeId(notebookId, 'notebook id');
     notebooks.delete(notebookId);
     notebookAssets.deleteNotebookAssets(notebookId);
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_FOR_COURSE, (_, courseId: string) => {
+    assertSafeId(courseId, 'course id');
+    const course = courses.getById(courseId);
+    if (!course) throw new Error('Course not found');
+    return notebooks.ensureCourseNotebook(course.id, course.name);
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_PDF_PAGE_LOOKUP, (_, documentId: string) => {
+    assertSafeId(documentId, 'document id');
+    const page = notebooks.findPageBySourceDocument(documentId);
+    return page ? { notebookId: page.notebook_id, pageId: page.id } : null;
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_COURSE_PAGE, (_, documentId: string) => {
+    assertSafeId(documentId, 'document id');
+    const doc = documents.getById(documentId);
+    if (!doc || doc.is_missing || !fs.existsSync(doc.path)) throw new Error('PDF not available');
+    const course = courses.getById(doc.course_id);
+    if (!course) throw new Error('Course not found');
+    const nb = notebooks.ensureCourseNotebook(course.id, course.name);
+    const title = doc.filename.replace(/\.pdf$/i, '');
+    const page = notebooks.addPdfPage(nb.id, title, documentId);
+    return { notebookId: nb.id, pageId: page.id, title, pageOnly: true, assetPrefix: page.id.replace(/-/g, '').slice(0, 12) };
+  });
+  handle(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL_PAGE, (_, notebookId: string, pageId: string, assetPrefix?: string) => {
+    assertSafeId(notebookId, 'notebook id');
+    assertSafeId(pageId, 'page id');
+    notebooks.removePage(pageId);
+    if (assetPrefix) notebookAssets.deletePrefixedAssets(notebookId, assetPrefix);
   });
   handle(IPC_CHANNELS.NOTEBOOKS_EXPORT, async (_, id: string) => {
     const nb = notebooks.getById(id);
@@ -599,6 +639,29 @@ function registerIpcHandlers(): void {
   handle(IPC_CHANNELS.SESSIONS_STOP, (_, id: string) => sessions.stop(id));
   handle(IPC_CHANNELS.SESSIONS_PAUSE, (_, id: string) => sessions.pause(id));
   handle(IPC_CHANNELS.SESSIONS_RESUME, (_, id: string) => sessions.resume(id));
+}
+
+/** Make sure every course owns its default notebook (covers courses created before this existed). */
+function ensureCourseNotebooks(): void {
+  for (const course of courses.list()) {
+    try {
+      notebooks.ensureCourseNotebook(course.id, course.name);
+    } catch (err) {
+      logger.error('Could not create course notebook', { course: course.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+}
+
+/** Re-index every course folder on startup so files added/removed while the app was closed show up. */
+async function rescanAllCourses(): Promise<void> {
+  for (const course of courses.list()) {
+    if (!course.root_directory) continue;
+    try {
+      await indexing.indexCourse(course.id);
+    } catch (err) {
+      logger.error('Startup rescan failed', { course: course.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
 }
 
 app.whenReady().then(() => {
@@ -630,9 +693,11 @@ app.whenReady().then(() => {
       }
       return reply(new Response('Not found', { status: 404 }));
     });
+    ensureCourseNotebooks();
     registerIpcHandlers();
     createWindow();
     fileWatcher.start();
+    void rescanAllCourses();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     logger.error('Failed to start application', { error: message });

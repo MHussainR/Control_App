@@ -3,7 +3,7 @@ import { wrapAnnotationData } from '@shared/types';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { pdfjsLib } from '../ui/reader/pdfSetup';
 import {
-  layoutPdfPages,
+  layoutPdfOnSheets,
   PDF_IMPORT_MAX_PAGES,
   PDF_IMPORT_RENDER_WIDTH,
 } from './pdfNotebookLayout';
@@ -92,12 +92,13 @@ export async function importPdfBytesToNotebook(
         pageNum,
         rendered.bytes,
         rendered.ext,
+        prepared.assetPrefix,
       );
       assetUrls.push(url);
     }
 
-    const { layouts, totalHeightPx } = layoutPdfPages(pageHeightsPx);
-    const strokes = layouts.map((layout, index) => ({
+    const grid = layoutPdfOnSheets(pageHeightsPx.map(h => PDF_IMPORT_RENDER_WIDTH / h));
+    const strokes = grid.layouts.map((layout, index) => ({
       id: crypto.randomUUID(),
       page_id: prepared.pageId,
       type: 'image' as const,
@@ -105,10 +106,10 @@ export async function importPdfBytesToNotebook(
       width: 1,
       opacity: 1,
       data: wrapAnnotationData({
-        x: 0,
-        y: layout.yNorm,
-        w: 1,
-        h: layout.hNorm,
+        x: layout.x,
+        y: layout.y,
+        w: layout.w,
+        h: layout.h,
         src: assetUrls[index],
         locked: true,
       }),
@@ -124,13 +125,18 @@ export async function importPdfBytesToNotebook(
     await window.api.notebooks.finalizePdfImport({
       notebookId: prepared.notebookId,
       pageId: prepared.pageId,
-      canvasHeight: Math.max(1, Math.ceil(totalHeightPx)),
+      canvasHeight: Math.ceil(grid.canvasHeightPx),
       strokes,
+      grid: { cols: grid.cols, rows: grid.rows, pageSize: grid.pageSize },
     });
 
     return prepared.notebookId;
   } catch (err) {
-    await window.api.notebooks.cancelPdfImport(prepared.notebookId).catch(() => {});
+    if (prepared.pageOnly) {
+      await window.api.notebooks.cancelPdfPageImport(prepared.notebookId, prepared.pageId, prepared.assetPrefix).catch(() => {});
+    } else {
+      await window.api.notebooks.cancelPdfImport(prepared.notebookId).catch(() => {});
+    }
     throw err;
   }
 }
@@ -155,4 +161,29 @@ export async function importFilePdfToNotebook(onProgress?: ProgressCallback): Pr
     async () => prepareResult,
     onProgress,
   );
+}
+
+/**
+ * Adds a PDF as a new page of its course's default notebook. If the PDF was already added,
+ * nothing is imported and the existing page is returned.
+ */
+export async function importDocumentPdfToCourseNotebook(
+  documentId: string,
+  onProgress?: ProgressCallback,
+): Promise<{ notebookId: string; pageId: string }> {
+  const existing = await window.api.notebooks.findPdfPage(documentId);
+  if (existing) return existing;
+  const bytes = await window.api.pdf.load(documentId);
+  let prepared: PdfNotebookImportPrepareResult | null = null;
+  await importPdfBytesToNotebook(
+    bytes,
+    async () => {
+      prepared = await window.api.notebooks.preparePdfPageImport(documentId);
+      return prepared;
+    },
+    onProgress,
+  );
+  const done = prepared as PdfNotebookImportPrepareResult | null;
+  if (!done) throw new Error('Import failed');
+  return { notebookId: done.notebookId, pageId: done.pageId };
 }

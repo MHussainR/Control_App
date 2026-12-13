@@ -17,6 +17,8 @@ export interface UseReaderKeyboardOptions {
   onSetFocusMode: (v: boolean) => void;
   onSetShowSearch: (fn: (s: boolean) => boolean) => void;
   onSetSpacePan: (v: boolean) => void;
+  /** Arrow keys: return true when the key was handled (so the browser's own scrolling is suppressed). */
+  onArrowKey: (key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight', shift: boolean) => boolean;
 }
 
 export function useReaderKeyboard(opts: UseReaderKeyboardOptions) {
@@ -38,6 +40,13 @@ export function useReaderKeyboard(opts: UseReaderKeyboardOptions) {
       if (e.ctrlKey && e.key === 'z') { e.preventDefault(); o.onUndo(); return; }
       if (e.ctrlKey && e.shiftKey && (e.key === 'Z' || e.key === 'z')) { e.preventDefault(); o.onRedo(); return; }
       if (typing) return;
+      if (
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight')
+        && !e.ctrlKey && !e.metaKey && !e.altKey && tag !== 'SELECT'
+      ) {
+        if (o.onArrowKey(e.key, e.shiftKey)) e.preventDefault();
+        return;
+      }
       if (e.key === 'PageUp' || e.key === 'p' || e.key === 'P') { e.preventDefault(); o.onGoToPage(Math.max(1, o.currentPage - 1)); }
       if (e.key === 'PageDown' || e.key === 'n' || e.key === 'N') { e.preventDefault(); o.onGoToPage(Math.min(o.totalPages, o.currentPage + 1)); }
       if (e.key === 'Home') { e.preventDefault(); o.onGoToPage(1); }

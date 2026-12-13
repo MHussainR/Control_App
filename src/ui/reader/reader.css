@@ -133,7 +133,8 @@
   flex: 1;
   overflow: auto;
   display: flex;
-  justify-content: center;
+  /* "safe" keeps the left edge reachable when a zoomed page is wider than the view */
+  justify-content: safe center;
   padding: 24px;
   background: #525659;
 }

@@ -1,6 +1,6 @@
 import type { Annotation, PageStroke, StrokePoint } from '@shared/types';
 import { parseAnnotationData, wrapAnnotationData } from '@shared/types';
-import { hitTestAnnotation } from '../reader/annotationRender';
+import { SELECT_RADIUS_PX, hitAnnotationsAt } from '../../utils/annotationHit';
 
 export interface NormRect {
   x1: number;
@@ -99,6 +99,117 @@ export function isLockedStroke(stroke: PageStroke): boolean {
   }
 }
 
-export function hitStrokeAt(strokes: PageStroke[], x: number, y: number): PageStroke | null {
-  return [...strokes].reverse().find(s => !isLockedStroke(s) && hitTestAnnotation(asInkAnnotation(s), x, y)) ?? null;
+/** The unlocked stroke nearest to the point (within `radiusPx`), or null. `w`/`h` are canvas units. */
+export function hitStrokeAt(
+  strokes: PageStroke[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radiusPx = SELECT_RADIUS_PX,
+): PageStroke | null {
+  return hitAnnotationsAt(strokes.filter(s => !isLockedStroke(s)), x, y, w, h, radiusPx)[0] ?? null;
+}
+
+/** All unlocked strokes within `radiusPx` of the point. */
+export function hitStrokesAt(
+  strokes: PageStroke[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radiusPx: number,
+): PageStroke[] {
+  return hitAnnotationsAt(strokes.filter(s => !isLockedStroke(s)), x, y, w, h, radiusPx);
+}
+
+/** Vertical extent of every locked PDF page image, in normalised canvas units. */
+export function lockedImageSpans(strokes: PageStroke[]): { top: number; bottom: number }[] {
+  const spans: { top: number; bottom: number }[] = [];
+  for (const s of strokes) {
+    if (!isLockedStroke(s)) continue;
+    try {
+      const d = parseAnnotationData(s.data);
+      if (typeof d.y === 'number' && typeof d.h === 'number') spans.push({ top: d.y, bottom: d.y + d.h });
+    } catch {
+      // ignore malformed stroke
+    }
+  }
+  return spans;
+}
+
+/**
+ * Snaps an insertion line (normalised y) so it never cuts through an imported PDF page:
+ * inside a page image it moves to that image's nearest edge; near an edge it sticks to it.
+ */
+export function snapInsertionY(strokes: PageStroke[], yNorm: number, canvasHeightPx: number): number {
+  const stick = 24 / canvasHeightPx;
+  for (const { top, bottom } of lockedImageSpans(strokes)) {
+    if (yNorm > top && yNorm < bottom) return yNorm - top < bottom - yNorm ? top : bottom;
+    if (Math.abs(yNorm - top) <= stick) return top;
+    if (Math.abs(yNorm - bottom) <= stick) return bottom;
+  }
+  return yNorm;
+}
+
+type CoordMap = (v: number) => number;
+
+/** Re-maps every normalised coordinate of a stroke (x through `fx`, y through `fy`). */
+function mapStrokeCoords(stroke: PageStroke, fx: CoordMap, fy: CoordMap): PageStroke {
+  try {
+    const data = parseAnnotationData(stroke.data);
+    if (Array.isArray(data.points)) {
+      data.points = (data.points as StrokePoint[]).map(p => ({ ...p, x: fx(p.x), y: fy(p.y) }));
+    } else if (stroke.type === 'image' && typeof data.x === 'number' && typeof data.y === 'number'
+      && typeof data.w === 'number' && typeof data.h === 'number') {
+      const x = fx(data.x);
+      const y = fy(data.y);
+      data.w = fx(data.x + data.w) - x;
+      data.h = fy(data.y + data.h) - y;
+      data.x = x;
+      data.y = y;
+    } else if (typeof data.x === 'number' && typeof data.y === 'number') {
+      data.x = fx(data.x);
+      data.y = fy(data.y);
+    } else if (typeof data.x1 === 'number' && typeof data.y1 === 'number'
+      && typeof data.x2 === 'number' && typeof data.y2 === 'number') {
+      data.x1 = fx(data.x1);
+      data.x2 = fx(data.x2);
+      data.y1 = fy(data.y1);
+      data.y2 = fy(data.y2);
+    } else {
+      return stroke;
+    }
+    return { ...stroke, data: wrapAnnotationData(data), updated_at: new Date().toISOString() };
+  } catch {
+    return stroke;
+  }
+}
+
+/**
+ * Inserts `extraPx` of blank canvas at `yNorm`. Strokes are stored normalised to the canvas
+ * height, so everything is re-mapped to the taller canvas and content below the line moves down.
+ */
+export function insertSpaceInStrokes(
+  strokes: PageStroke[],
+  yNorm: number,
+  canvasHeightPx: number,
+  extraPx: number,
+): { strokes: PageStroke[]; canvasHeightPx: number } {
+  const newH = canvasHeightPx + extraPx;
+  const f = (y: number) => (y <= yNorm ? (y * canvasHeightPx) / newH : (y * canvasHeightPx + extraPx) / newH);
+  return { strokes: strokes.map(s => mapStrokeCoords(s, v => v, f)), canvasHeightPx: newH };
+}
+
+/**
+ * Re-maps strokes after the canvas grew from `old` to `next` pixels. The top-left corner stays
+ * anchored, so every stroke keeps its exact pixel position on the sheets.
+ */
+export function rescaleStrokesForGrowth(
+  strokes: PageStroke[],
+  old: { w: number; h: number },
+  next: { w: number; h: number },
+): PageStroke[] {
+  if (old.w === next.w && old.h === next.h) return strokes;
+  return strokes.map(s => mapStrokeCoords(s, x => (x * old.w) / next.w, y => (y * old.h) / next.h));
 }

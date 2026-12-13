@@ -120,8 +120,13 @@ const api: IpcApi = {
     exportMarkdown: (id) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_EXPORT, id),
     preparePdfImport: (documentId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE, documentId),
     preparePdfImportFromFile: () => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_FILE),
-    saveImportAsset: (notebookId, pageNum, data, ext) =>
-      ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, notebookId, pageNum, data, ext),
+    saveImportAsset: (notebookId, pageNum, data, ext, prefix) =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_SAVE_ASSET, notebookId, pageNum, data, ext, prefix),
+    forCourse: courseId => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_FOR_COURSE, courseId),
+    findPdfPage: documentId => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_PDF_PAGE_LOOKUP, documentId),
+    preparePdfPageImport: documentId => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_PREPARE_COURSE_PAGE, documentId),
+    cancelPdfPageImport: (notebookId, pageId, assetPrefix) =>
+      ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL_PAGE, notebookId, pageId, assetPrefix),
     finalizePdfImport: (input) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_FINALIZE, input),
     cancelPdfImport: (notebookId) => ipcRenderer.invoke(IPC_CHANNELS.NOTEBOOKS_IMPORT_CANCEL, notebookId),
   },

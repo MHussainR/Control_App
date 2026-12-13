@@ -4,6 +4,7 @@ import { Outlet, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { NavSection } from '@shared/types';
 import { StudyBar } from './study/StudyBar';
 import { notifyStudySessionChanged } from '../utils/studySession';
+import { useTheme } from '../context/ThemeContext';
 
 const NAV_ITEMS: { section: NavSection; path: string; icon: string; label: string }[] = [
   { section: 'dashboard', path: '/', icon: '⌂', label: 'Dashboard' },
@@ -20,6 +21,7 @@ export function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
+  const { resolved, setTheme } = useTheme();
 
   useEffect(() => {
     window.api.settings.get().then(s => setCollapsed(s.sidebar_collapsed));
@@ -92,6 +94,14 @@ export function Layout() {
           >
             <span className="icon">🔍</span>
             <span>Search</span>
+          </button>
+          <button
+            className="nav-item"
+            onClick={() => setTheme(resolved === 'dark' ? 'light' : 'dark')}
+            title={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            <span className="icon">{resolved === 'dark' ? '☀' : '☾'}</span>
+            <span>{resolved === 'dark' ? 'Light mode' : 'Dark mode'}</span>
           </button>
         </nav>
       </aside>

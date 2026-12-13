@@ -51,7 +51,7 @@ describe('AppDatabase migrations', () => {
 
     const db2 = new AppDatabase(dbPath);
     const count = db2.connection.prepare('SELECT COUNT(*) as c FROM schema_migrations').get() as { c: number };
-    expect(count.c).toBe(8);
+    expect(count.c).toBe(11);
     db2.close();
   });
 });

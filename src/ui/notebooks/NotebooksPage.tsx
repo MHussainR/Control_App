@@ -61,7 +61,7 @@ export function NotebooksPage() {
           {notebooks.map(nb => (
             <div key={nb.id} className="card list-item" style={{ flexDirection: 'column', alignItems: 'flex-start' }}
               onClick={() => navigate(`/notebooks/${nb.id}`)}>
-              <strong>{nb.title}</strong>
+              <strong>{nb.title}{nb.is_course_default ? <span className="badge" style={{ marginLeft: 8 }}>Course notebook</span> : null}</strong>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                 {nb.page_count ?? 0} pages · {nb.course_name ?? 'No course'} · {formatDate(nb.updated_at)}
               </span>

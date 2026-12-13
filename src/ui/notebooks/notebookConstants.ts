@@ -38,9 +38,30 @@ export const NOTEBOOK_BACKGROUNDS: { id: NotebookBackground; label: string }[] =
   { id: 'cornell', label: 'Cornell' },
 ];
 
+/** Default spacing (px) of each background's rules / grid / dots. */
+export const BG_DEFAULT_SIZE: Record<NotebookBackground, number> = {
+  blank: 28,
+  ruled: 28,
+  grid: 24,
+  engineering: 20,
+  dots: 20,
+  cornell: 28,
+};
+
+export function bgSizePx(background: NotebookBackground | string, custom?: number): number {
+  if (custom && custom > 0) return custom;
+  return BG_DEFAULT_SIZE[background as NotebookBackground] ?? 28;
+}
+
 export function defaultCanvasHeight(pageSize: NotebookPageSize | string): number {
   const size = (pageSize in PAGE_CHUNK_HEIGHT ? pageSize : 'a4') as NotebookPageSize;
   return PAGE_CHUNK_HEIGHT[size] * DEFAULT_CANVAS_CHUNKS;
+}
+
+/** Pixel size of one sheet of a gridded page ('full' falls back to A4). */
+export function sheetSize(pageSize: NotebookPageSize | string): { w: number; h: number } {
+  const size = (pageSize in PAGE_WIDTH ? pageSize : 'a4') as Exclude<NotebookPageSize, 'full'>;
+  return { w: PAGE_WIDTH[size], h: PAGE_CHUNK_HEIGHT[size] };
 }
 
 export function pageWidth(pageSize: NotebookPageSize | string, containerWidth?: number): number {

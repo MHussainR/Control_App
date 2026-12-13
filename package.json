@@ -1,6 +1,6 @@
 {
   "name": "masters-os",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "ControlDesk — Linux desktop academic and engineering workspace for Control Systems Engineering",
   "main": "dist-electron/electron/main.js",
   "type": "module",

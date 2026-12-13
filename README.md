@@ -13,17 +13,22 @@ ControlDesk organizes your existing course folders without copying or moving you
 
 **Courses and files**
 - Course management with existing-directory registration and bulk import from a parent folder
-- Recursive indexing (PDF, Markdown, Python, MATLAB, LaTeX and more) with a file watcher for new, changed and deleted files
+- Recursive indexing (PDF, Markdown, Python, MATLAB, LaTeX and more), rescanned at startup, with a file watcher for new, changed and deleted files
+- Course files grouped into Notes, Books, PDFs, Rnote files and Other
 - Document browser with filters, tags and a dashboard of recent work
 
 **PDF reader**
 - Pen, highlighter, shapes, text, eraser and undo/redo, with stylus and tablet support (pressure when available)
+- Single-page or continuous reading; scroll or use the arrow keys to move between pages
 - Bookmarks, page notes, split-view notes panel and saved reading position
 - Annotated PDF export (the original file is never modified)
 
 **Notes and notebooks**
 - Markdown notes with LaTeX math, backlinks and links to PDF pages
-- Handwritten notebooks with a semi-infinite canvas, image support and PDF-to-notebook import
+- Handwritten notebooks laid out as A4 sheets, three across and expandable, with ruled, grid, engineering, dot and Cornell backgrounds
+- A default notebook for every course; open a PDF in it and each slide gets its own row with room for notes
+- Page list with reorder, rename and duplicate; pen, highlighter, shapes and a drag eraser; image support
+- Zoom with the toolbar, Ctrl + scroll, or touchpad pinch (pinch needs a Wayland session; X11 does not deliver it)
 
 **Study workflow**
 - Tasks with priorities and due dates, linked to documents and notes
@@ -32,7 +37,7 @@ ControlDesk organizes your existing course folders without copying or moving you
 
 **General**
 - Dark, light and system themes
-- SQLite database with backup and JSON export
+- SQLite database with backup (including notebook images) and JSON metadata export
 
 ## Install
 

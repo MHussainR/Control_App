@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Annotation } from '@shared/types';
 
 export type SaveStatus = 'idle' | 'saving' | 'saved';
@@ -31,24 +31,39 @@ export function useAnnotationPersistence(documentId: string | null) {
     redoStack.current = [];
   }, []);
 
+  // The one not-yet-written save. It carries its own document id, so it can never be written to
+  // whichever document happens to be open when it is flushed.
+  const pending = useRef<{ documentId: string; anns: Annotation[] } | null>(null);
+
+  const flushPending = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    const job = pending.current;
+    if (!job) return;
+    pending.current = null;
+    void window.api.pdf.saveAnnotations(job.documentId, toSaveInput(job.anns)).then(() => {
+      setSaveStatus('saved');
+      clearTimeout(savedTimer.current);
+      savedTimer.current = setTimeout(() => setSaveStatus('idle'), 2000);
+    });
+  }, [toSaveInput]);
+
   const scheduleSave = useCallback((anns: Annotation[]) => {
     if (!documentId) return;
+    if (pending.current && pending.current.documentId !== documentId) flushPending();
     clearTimeout(saveTimer.current);
     setSaveStatus('saving');
-    saveTimer.current = setTimeout(() => {
-      void window.api.pdf.saveAnnotations(documentId, toSaveInput(anns)).then(() => {
-        setSaveStatus('saved');
-        clearTimeout(savedTimer.current);
-        savedTimer.current = setTimeout(() => setSaveStatus('idle'), 2000);
-      });
-    }, 500);
-  }, [documentId, toSaveInput]);
+    pending.current = { documentId, anns };
+    saveTimer.current = setTimeout(flushPending, 500);
+  }, [documentId, flushPending]);
 
-  const flushSave = useCallback((anns: Annotation[]) => {
-    if (!documentId) return;
-    clearTimeout(saveTimer.current);
-    void window.api.pdf.saveAnnotations(documentId, toSaveInput(anns));
-  }, [documentId, toSaveInput]);
+  // Write anything outstanding when leaving the reader or closing the app.
+  useEffect(() => {
+    window.addEventListener('beforeunload', flushPending);
+    return () => {
+      window.removeEventListener('beforeunload', flushPending);
+      flushPending();
+    };
+  }, [flushPending]);
 
   const updateAnnotations = useCallback((next: Annotation[]) => {
     pushUndo(annotationsRef.current);
@@ -100,7 +115,7 @@ export function useAnnotationPersistence(documentId: string | null) {
     pushUndo,
     pushUndoState,
     scheduleSave,
-    flushSave,
+    flushPending,
     syncDocument,
     restoreAnnotations,
     updateAnnotations,

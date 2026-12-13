@@ -29,9 +29,14 @@ export class BackupService {
     private notes: NoteRepository,
     private notebooks: NotebookRepository,
     private sessions: StudySessionRepository,
+    private assetsDir: string,
   ) {}
 
-  backup(): string {
+  /**
+   * Copies the database, plus the notebook images (imported PDF pages, pasted pictures) that live
+   * outside it, into `<backup name>-assets/` next to the database copy.
+   */
+  async backup(): Promise<string> {
     if (!fs.existsSync(this.backupDir)) {
       fs.mkdirSync(this.backupDir, { recursive: true });
     }
@@ -40,7 +45,10 @@ export class BackupService {
       + '_' + new Date().toISOString().replace(/[:.]/g, '-').split('T')[1].slice(0, 8);
     const backupPath = path.join(this.backupDir, `masters-os-backup-${timestamp}.sqlite`);
 
-    this.db.backup(backupPath);
+    await this.db.backup(backupPath);
+    if (fs.existsSync(this.assetsDir)) {
+      await fs.promises.cp(this.assetsDir, backupPath.replace(/\.sqlite$/, '-assets'), { recursive: true });
+    }
     return backupPath;
   }
 
