@@ -18,6 +18,7 @@ import { PdfBookmarksPanel, PdfNotesPanel } from './components/PdfSidePanels';
 import { PdfThumbnailSidebar } from './components/PdfThumbnailSidebar';
 import { ReaderInputModal, type InputField } from './components/ReaderInputModal';
 import { Toast } from '../components/Toast';
+import { plural } from '../../utils/format';
 import { Modal } from '../components/Modal';
 import { StudyWorkspacePanel } from './components/StudyWorkspacePanel';
 import { PdfImportModal } from '../components/PdfImportModal';
@@ -530,7 +531,7 @@ export function PdfReaderPage() {
             </div>
             <div className="pdf-status-bar">
               <span>{activeTab?.filename ?? 'PDF'}</span>
-              <span className="pdf-status-meta">{annotations.length} annotations · {annotatedPages} pages · {bookmarks.length} bookmarks</span>
+              <span className="pdf-status-meta">{plural(annotations.length, 'annotation')} · {plural(annotatedPages, 'page')} · {plural(bookmarks.length, 'bookmark')}</span>
               <span className="pdf-page-nav">
                 <button className="btn btn-secondary btn-sm" onClick={() => goToPage(1)} disabled={currentPage <= 1}>⏮</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => goToPage(Math.max(1, currentPage - 1))} disabled={currentPage <= 1}>‹</button>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { CourseWithStats, Notebook } from '@shared/types';
-import { formatDate } from '../../utils/format';
+import { formatDate, plural } from '../../utils/format';
 import { importFilePdfToNotebook, type PdfImportProgress } from '../../utils/importPdfNotebook';
 import { Modal } from '../components/Modal';
 import { PdfImportModal } from '../components/PdfImportModal';
@@ -63,7 +63,7 @@ export function NotebooksPage() {
               onClick={() => navigate(`/notebooks/${nb.id}`)}>
               <strong>{nb.title}{nb.is_course_default ? <span className="badge" style={{ marginLeft: 8 }}>Course notebook</span> : null}</strong>
               <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                {nb.page_count ?? 0} pages · {nb.course_name ?? 'No course'} · {formatDate(nb.updated_at)}
+                {plural(nb.page_count ?? 0, 'page')} · {nb.course_name ?? 'No course'} · {formatDate(nb.updated_at)}
               </span>
             </div>
           ))}

@@ -40,20 +40,41 @@ Uses chokidar to monitor registered course directories. New unsupported-indexed 
 
 ### DocumentOpener
 
-Opens files with the system default application. Phase 2 will add an internal `DocumentViewer` for PDFs; this abstraction allows swapping behavior per file type.
+Decides how a document opens: PDFs open in the built-in reader, everything else in the system's default application.
+
+### NotebookAssetService
+
+Stores the images that notebooks reference (imported PDF pages and pasted pictures) under `userData/notebook-assets/<notebook id>/`. Notebook ids, file names and extensions are validated, every path is confined to that folder, and an import's files carry a per-import prefix so importing several PDFs into one notebook never overwrites earlier pages. Images are served to the renderer through the custom `mastersos://asset/...` protocol.
+
+### BackupService
+
+Copies the SQLite database with SQLite's online backup API and, next to it, the notebook images folder, so a backup is complete. The JSON export holds metadata only.
 
 ### SearchService
 
 Searches filenames, paths, task titles/descriptions, and course names. Architecture supports future FTS5 full-text indexing.
 
-## Future Extension Points (Phase 2+)
+## Notebooks and ink
 
-| Interface | Phase | Purpose |
-|-----------|-------|---------|
-| `DocumentViewer` | 2 | Internal PDF reader |
-| `AnnotationService` | 2 | PDF annotation layer |
-| `WorkspaceService` | 3 | Split-view study layouts |
-| Plugin modules | 7+ | Optional feature modules |
+Handwriting is the most involved part of the renderer, so its main ideas are written down here.
+
+**Pages are grids of sheets.** A notebook page is `grid_cols × grid_rows` fixed-size sheets (A4 by default, 794 × 1123 px), three across to start. Pages created before version 0.1.1 have `grid_cols = 0` and keep the original continuous, full-width canvas; both layouts are drawn by `src/ui/notebooks/InkCanvas.tsx` (variants `grid` and `scroll`).
+
+**Strokes use normalised coordinates.** Every mark is stored with x and y between 0 and 1 relative to the whole canvas, so it does not depend on screen size. Adding a column or row therefore re-maps every mark (`rescaleStrokesForGrowth`) so each keeps its exact pixel position, and the "+ space" tool shifts everything below a line (`insertSpaceInStrokes`). Both live in `src/ui/notebooks/inkStrokeUtils.ts` and are unit-tested.
+
+**Hit-testing is in pixels.** Eraser and select go through `src/utils/annotationHit.ts`, shared with the PDF reader. It measures the distance from the pointer to what is actually drawn (line segments, outlines of rectangles and ellipses) in screen pixels, and picks the nearest mark. Normalised units would make the reach depend on the canvas size.
+
+**Saving never drops work.** Ink is saved with a short debounce. A pending save is flushed when the page is switched away from or the window closes (`beforeunload`), never cancelled, and a pending PDF-annotation save carries its own document id so it can only ever be written to the document it belongs to. A canvas only replaces what is on screen when the page itself changes.
+
+**Course notebooks and PDF import.** Every course owns one default notebook (`notebooks.is_course_default`, unique per course). "Open in course notebook" runs, in the renderer: *prepare* (the main process adds a page linked to the document through `notebook_pages.source_document_id`), render each PDF page to an image with PDF.js, *save* each image as an asset, then *finalize* with one locked image stroke per slide laid out by `layoutPdfOnSheets` (`src/utils/pdfNotebookLayout.ts`). A failed import removes its page and images.
+
+## Extension points
+
+| Interface | Purpose |
+|-----------|---------|
+| `IPC_CHANNELS` / `IpcApi` (`shared/ipc.ts`) | The only way the UI reaches the main process |
+| Migrations (`electron/infrastructure/database/migrations/`) | Every schema change is a new numbered file |
+| Repositories (`electron/infrastructure/database/repositories/`) | All SQL lives here |
 
 ## Data Flow
 

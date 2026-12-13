@@ -23,6 +23,11 @@ export function shortenPath(p: string, maxLen = 50): string {
   return '…' + p.slice(-(maxLen - 1));
 }
 
+/** "1 task", "2 tasks". */
+export function plural(n: number, word: string): string {
+  return `${n} ${n === 1 ? word : `${word}s`}`;
+}
+
 export function getFileIcon(ext: string | null): string {
   switch (ext) {
     case '.pdf': return '📄';

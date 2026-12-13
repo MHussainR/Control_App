@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import type { CourseWithStats, DocumentWithCourse, Note, Notebook, StudySession, TaskWithCourse, IndexProgress } from '@shared/types';
 import { CourseFormModal } from './CoursesPage';
 import { IndexProgressBanner } from '../components/IndexProgressBanner';
-import { formatDate, getFileIcon, shortenPath } from '../../utils/format';
+import { formatDate, getFileIcon, plural, shortenPath } from '../../utils/format';
 import { openDocument } from '../../utils/openDocument';
 import { CATEGORY_LABELS, CATEGORY_ORDER, groupDocuments } from '../../utils/documentCategories';
 
@@ -181,7 +181,7 @@ export function CourseDetailPage() {
           <div key={n.id} className="list-item" onClick={() => navigate(`/notebooks/${n.id}`)}>
             <div>
               <div>{n.title}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{n.page_count ?? 0} pages</div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{plural(n.page_count ?? 0, 'page')}</div>
             </div>
           </div>
         ))}
